@@ -202,6 +202,15 @@
   .rev-day-nums .v.green { color: var(--green); }
   .rev-day-nums .v.blue { color: var(--blue); }
   .rev-day-arrow { color: var(--muted); font-size: 18px; flex: 0 0 auto; }
+  /* 월별 수익 이동 · 날짜 직접 선택 */
+  .chip:disabled { opacity: .38; cursor: default; }
+  .tr-dateinp { min-height: 36px; max-width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 700; padding: 4px 10px; }
+  .tr-dateinp:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .tr-month-row { cursor: pointer; }
+  .tr-month-row:active { filter: brightness(0.96); }
+  .tr-month-row.sel td { background: var(--accent-soft); font-weight: 800; box-shadow: inset 0 1px 0 var(--accent), inset 0 -1px 0 var(--accent); }
+  .tr-month-row.sel td:first-child { box-shadow: inset 3px 0 0 var(--accent), inset 0 1px 0 var(--accent), inset 0 -1px 0 var(--accent); }
+  .tr-month-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   /* 단기 달력(동묘·야탑) */
   .cal-tbl td.cal-short { background: #FDE047; color: #111; }
   .cal-tbl td.cal-short-up { background: #BFDBFE; color: #0B1B33; }
@@ -552,6 +561,7 @@ let cleanView = sessionStorage.getItem("ub_cleanview") === "list" ? "list" : "ca
 let revMonth = "";
 let todayRevMode = sessionStorage.getItem("ub_todayrev") === "month" ? "month" : "day";
 let todayRevDate = "";
+let todayRevMonth = "";
 
 const won = n => Number(n || 0).toLocaleString("ko-KR");
 const wonW = n => won(n) + "원";
@@ -919,6 +929,18 @@ function daysInMonth(ym) {
   const y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7));
   return new Date(Date.UTC(y, m, 0)).getUTCDate();
 }
+/* 날짜를 달 단위로 이동(그 달에 없는 날은 말일로 맞춤) */
+function shiftDateMonth(iso, delta) {
+  const nm = shiftMonth(iso.slice(0, 7), delta);
+  const day = Math.min(Number(iso.slice(8, 10)) || 1, daysInMonth(nm));
+  return `${nm}-${String(day).padStart(2, "0")}`;
+}
+/* 이번 달이면 오늘, 다른 달이면 오늘과 같은 날(말일 보정)을 그 달의 기본 날짜로 */
+function revMonthDay(ym) {
+  if (ym === curMonth()) return DATA.today;
+  const day = Math.min(Number(String(DATA.today || "").slice(8, 10)) || 1, daysInMonth(ym));
+  return `${ym}-${String(day).padStart(2, "0")}`;
+}
 function dayDiff(a, b) {
   return Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400000);
 }
@@ -990,48 +1012,82 @@ function renderTodayRevenue() {
   const toggle = `
     <div class="seg" role="tablist" aria-label="오늘 탭 수익 보기 전환">
       <button type="button" role="tab" class="${mode === "day" ? "active" : ""}" data-todayrev="day" aria-selected="${mode === "day"}">일별 수익</button>
-      <button type="button" role="tab" class="${mode === "month" ? "active" : ""}" data-todayrev="month" aria-selected="${mode === "month"}">이번 달 수익</button>
+      <button type="button" role="tab" class="${mode === "month" ? "active" : ""}" data-todayrev="month" aria-selected="${mode === "month"}">월별 수익</button>
     </div>`;
   if (mode === "month") {
-    const ym = curMonth();
-    const p = profitRowFor(ym) || {};
+    const pmonths = (DATA.profits || []).filter(x => x && validYm(x.month)).map(x => x.month).sort();
+    const minM = pmonths.length ? pmonths[0] : "";
+    const maxM = pmonths.length ? pmonths[pmonths.length - 1] : "";
+    let ym = validYm(todayRevMonth) ? todayRevMonth : curMonth();
+    if (minM && ym < minM) ym = minM;
+    if (maxM && ym > maxM) ym = maxM;
+    todayRevMonth = ym;
+    const isCur = ym === curMonth();
+    const mmN = Number(ym.slice(5, 7)) || "";
+    const p = profitRowFor(ym);
     const k = DATA.kpis || {};
-    const stay = p.staySales != null ? p.staySales : 0;
-    const rent = p.rentEst != null ? p.rentEst : 0;
-    const totalEst = p.totalEst != null ? p.totalEst : (k.estSales || 0);
-    const expense = p.expense != null ? p.expense : (k.estExpense || 0);
-    const profit = p.profit != null ? p.profit : (k.estProfit || 0);
-    const margin = p.margin != null ? p.margin : (k.estMargin || 0);
+    const stay = p && p.staySales != null ? p.staySales : 0;
+    const rent = p && p.rentEst != null ? p.rentEst : 0;
+    const totalEst = p && p.totalEst != null ? p.totalEst : (isCur ? (k.estSales || 0) : 0);
+    const expense = p && p.expense != null ? p.expense : (isCur ? (k.estExpense || 0) : 0);
+    const fixed = p && p.fixed != null ? p.fixed : 0;
+    const variable = p && p.variable != null ? p.variable : 0;
+    const profitKnown = !!p && ym >= "2026-12";
+    const profit = profitKnown && p.profit != null ? p.profit : 0;
+    const margin = p && p.margin != null ? p.margin : 0;
     const dsum = sumDepMap(depositsInMonth(ym));
-    const rows = (DATA.profits || []).filter(x => x.month).slice(0, 8);
+    const missingDep = !(DATA.actualDeposits && DATA.actualDeposits.length);
+    const rows = (DATA.profits || []).filter(x => x && x.month);
+    const atMin = !!minM && ym <= minM;
+    const atMax = !!maxM && ym >= maxM;
+    const titleNote = `${isCur ? "이번 달 · " : ""}${monthLabel(ym)} 기준 · 시트 「월별 수익」`;
+    const profitCard = profitKnown
+      ? `<div class="kpi-val mono" style="color:${profit >= 0 ? "var(--green)" : "var(--red)"}">${profit >= 0 ? "+" : ""}${wonW(profit)}</div><div class="kpi-sub">잠정 수익률 ${margin}%</div>`
+      : `<div class="kpi-val mono" style="color:var(--muted)">–</div><div class="kpi-sub">${!p ? "시트에 이 달 데이터가 없어요" : "과거 월세 자료 미등록 · 2026-12부터 계산"}</div>`;
     return `
       <div class="section">
-        <div class="sec-head"><h2 class="sec-title">수익 한눈에</h2><span class="sec-note">${esc(monthLabel(ym))} 기준 · 시트 「월별 수익」</span></div>
+        <div class="sec-head"><h2 class="sec-title">수익 한눈에 · 월별</h2><span class="sec-note">${esc(titleNote)}</span></div>
         ${toggle}
-        <div class="kpi-grid">
-          <div class="kpi"><div class="kpi-label">${monthNum()}월 합산 예정 수입</div><div class="kpi-val mono">${wonW(totalEst)}</div><div class="kpi-sub">일할 숙박 ${wonW(stay)} · 월세 예정 ${wonW(rent)}</div></div>
-          <div class="kpi"><div class="kpi-label">${monthNum()}월 실제 입금</div><div class="kpi-val mono" style="color:var(--blue)">${wonW(dsum.fee)}</div><div class="kpi-sub">보증금 제외 · ${dsum.count}건 (보증금 ${wonW(dsum.deposit)} 별도)</div></div>
-          <div class="kpi"><div class="kpi-label">${monthNum()}월 운영비</div><div class="kpi-val mono">${wonW(expense)}</div><div class="kpi-sub">고정비 ${wonW(p.fixed == null ? 0 : p.fixed)} · 변동비 ${wonW(p.variable == null ? 0 : p.variable)}</div></div>
-          <div class="kpi"><div class="kpi-label">${monthNum()}월 잠정 순수익</div><div class="kpi-val mono" style="color:${profit >= 0 ? "var(--green)" : "var(--red)"}">${profit >= 0 ? "+" : ""}${wonW(profit)}</div><div class="kpi-sub">잠정 수익률 ${margin}%</div></div>
+        <div class="filters" style="margin-bottom:10px;align-items:center">
+          <button type="button" class="chip" data-trmonth="-1"${atMin ? " disabled" : ""}>◀ 이전 달</button>
+          <b class="mono" style="font-size:14px">${esc(monthLabel(ym))}</b>
+          <button type="button" class="chip" data-trmonth="1"${atMax ? " disabled" : ""}>다음 달 ▶</button>
+          <button type="button" class="chip ${isCur ? "active" : ""}" data-trmonth="0">이번 달</button>
         </div>
+        <div class="kpi-grid">
+          <div class="kpi"><div class="kpi-label">${mmN}월 합산 예정 수입</div><div class="kpi-val mono">${wonW(totalEst)}</div><div class="kpi-sub">일할 숙박 ${wonW(stay)} · 월세 예정 ${wonW(rent)}</div></div>
+          <div class="kpi"><div class="kpi-label">${mmN}월 실제 입금</div><div class="kpi-val mono" style="color:var(--blue)">${wonW(dsum.fee)}</div><div class="kpi-sub">${missingDep ? "어반 실제 입금 데이터 없음" : `보증금 제외 · ${dsum.count}건 (보증금 ${wonW(dsum.deposit)} 별도)`}</div></div>
+          <div class="kpi"><div class="kpi-label">${mmN}월 운영비</div><div class="kpi-val mono">${wonW(expense)}</div><div class="kpi-sub">고정비 ${wonW(fixed)} · 변동비 ${wonW(variable)}</div></div>
+          <div class="kpi"><div class="kpi-label">${mmN}월 잠정 순수익</div>${profitCard}</div>
+        </div>
+        ${p && p.note ? `<div class="sec-note" style="margin:-6px 0 8px">시트 메모: ${esc(p.note)}</div>` : ""}
+        ${missingDep ? `<div class="warn-note">시트 「어반 실제 입금」 데이터를 불러오지 못했어요. 새로고침을 눌러 주세요.</div>` : ""}
+        <div class="sec-head"><h2 class="sec-title">월별 추이</h2><span class="sec-note">행을 누르면 그 달 수익으로 이동</span></div>
         <div class="card table-wrap">
           <table class="data-tbl">
             <thead><tr><th>월</th><th>일할 숙박</th><th>월세 예정</th><th>합산 수입</th><th>운영비</th><th>순수익</th><th>수익률</th></tr></thead>
             <tbody>
-              ${rows.map(x => `<tr>
-                <td class="mono"><b>${esc(x.month)}</b></td>
-                <td class="mono">${wonW(x.staySales)}</td>
-                <td class="mono">${wonW(x.rentEst)}</td>
-                <td class="mono">${wonW(x.totalEst)}</td>
-                <td class="mono">${wonW(x.expense)}</td>
-                <td class="mono" style="color:${x.profit >= 0 ? "var(--green)" : "var(--red)"}">${x.profit >= 0 ? "+" : ""}${wonW(x.profit)}</td>
-                <td class="mono">${x.margin}%</td>
-              </tr>`).join("")}
+              ${rows.map(x => {
+                const sel = x.month === ym;
+                const known = x.month >= "2026-12";
+                return `<tr class="tr-month-row${sel ? " sel" : ""}" data-trm-row="${esc(x.month)}" tabindex="0" role="button" aria-pressed="${sel}" aria-label="${esc(monthLabel(x.month))} 수익 보기">
+                  <td class="mono"><b>${esc(x.month)}</b>${x.month === curMonth() ? `<div class="sec-note" style="font-size:10px;line-height:1.1">이번 달</div>` : ""}</td>
+                  <td class="mono">${wonW(x.staySales)}</td>
+                  <td class="mono">${wonW(x.rentEst)}</td>
+                  <td class="mono">${wonW(x.totalEst)}</td>
+                  <td class="mono">${wonW(x.expense)}</td>
+                  <td class="mono" style="color:${x.profit >= 0 ? "var(--green)" : "var(--red)"}">${known ? (x.profit >= 0 ? "+" : "") + wonW(x.profit) : "–"}</td>
+                  <td class="mono">${known && x.margin ? x.margin + "%" : "–"}</td>
+                </tr>`;
+              }).join("")}
             </tbody>
           </table>
         </div>
         <div class="sec-note" style="margin-top:6px">「월별 수익」 시트 기준 · 일할 숙박은 예약원장 이용기간 배분, 월세 예정은 월세 관리 기준이에요.</div>
-        <div class="filters" style="margin-top:8px"><button type="button" class="chip" data-goto-profit="pnl">매출 탭에서 자세히 보기</button></div>
+        <div class="filters" style="margin-top:8px">
+          <button type="button" class="chip" data-trmode="day">이 달 일별 수익 보기</button>
+          <button type="button" class="chip" data-goto-profit="pnl">매출 탭에서 자세히 보기</button>
+        </div>
       </div>`;
   }
   const td = /^\d{4}-\d{2}-\d{2}$/.test(todayRevDate) ? todayRevDate : DATA.today;
@@ -1065,11 +1121,16 @@ function renderTodayRevenue() {
     <div class="section">
       <div class="sec-head"><h2 class="sec-title">수익 한눈에 · 일별</h2><span class="sec-note">오늘 탭에서 날짜별 수익을 바로 봐요</span></div>
       ${toggle}
-      <div class="filters" style="margin-bottom:8px;align-items:center">
+      <div class="filters" style="margin-bottom:6px;align-items:center">
         <button type="button" class="chip" data-trdate="-1">◀ 전날</button>
         <b class="mono" style="font-size:14px">${esc(td)} (${wdOf(td)})</b>
         <button type="button" class="chip" data-trdate="1">다음날 ▶</button>
         <button type="button" class="chip ${td === DATA.today ? "active" : ""}" data-trdate="0">오늘</button>
+      </div>
+      <div class="filters" style="margin-bottom:8px;align-items:center">
+        <button type="button" class="chip" data-trmove="-1">◀ 이전 달</button>
+        <input type="date" id="tr-date-pick" class="tr-dateinp mono" value="${esc(td)}" aria-label="날짜 직접 선택" />
+        <button type="button" class="chip" data-trmove="1">다음 달 ▶</button>
       </div>
       <div class="kpi-grid">
         <div class="kpi"><div class="kpi-label">${esc(lbl)} 일할 숙박 매출</div><div class="kpi-val mono" style="color:var(--green)">${wonW(Math.round(stay.amount))}</div><div class="kpi-sub">${stay.items.length}건 배분 · 예약원장 기준</div></div>
@@ -1098,7 +1159,10 @@ function renderTodayRevenue() {
           </button>`).join("")}
         </div>
       </div>
-      <div class="filters" style="margin-top:4px"><button type="button" class="chip" data-goto-profit="daily">매출 탭 일별 수익 전체 보기</button></div>
+      <div class="filters" style="margin-top:4px">
+        <button type="button" class="chip" data-trmode="month">이 달 월별 수익 보기</button>
+        <button type="button" class="chip" data-goto-profit="daily">매출 탭 일별 수익 전체 보기</button>
+      </div>
       <div class="sec-note" style="margin-top:6px">실제 입금은 「어반 실제 입금」 시트의 입금일 기준(보증금 별도), 일할 숙박 매출은 「예약원장」 금액을 이용일수로 나눈 발생 기준(월세이체 제외)이에요.</div>
     </div>`;
 }
@@ -3185,7 +3249,15 @@ function renderView() {
   }));
   v.querySelectorAll("[data-cl-day]").forEach(el => el.addEventListener("click", () => openCleanDayModal(el.dataset.clDay)));
   v.querySelectorAll("[data-todayrev]").forEach(b => b.addEventListener("click", () => {
-    todayRevMode = b.dataset.todayrev === "month" ? "month" : "day";
+    const nextMode = b.dataset.todayrev === "month" ? "month" : "day";
+    if (nextMode === "month") {
+      const tdNow = /^\d{4}-\d{2}-\d{2}$/.test(todayRevDate) ? todayRevDate : DATA.today;
+      if (validYm(String(tdNow || "").slice(0, 7))) todayRevMonth = String(tdNow).slice(0, 7);
+    } else if (validYm(todayRevMonth)) {
+      const tdNow = /^\d{4}-\d{2}-\d{2}$/.test(todayRevDate) ? todayRevDate : "";
+      if (tdNow.slice(0, 7) !== todayRevMonth || todayRevMonth === curMonth()) todayRevDate = revMonthDay(todayRevMonth);
+    }
+    todayRevMode = nextMode;
     sessionStorage.setItem("ub_todayrev", todayRevMode);
     renderView();
   }));
@@ -3196,6 +3268,45 @@ function renderView() {
     renderView();
   }));
   v.querySelectorAll("[data-tr-day]").forEach(b => b.addEventListener("click", () => { todayRevDate = b.dataset.trDay; renderView(); }));
+  v.querySelectorAll("[data-trmove]").forEach(b => b.addEventListener("click", () => {
+    const base = /^\d{4}-\d{2}-\d{2}$/.test(todayRevDate) ? todayRevDate : DATA.today;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(base || ""))) return;
+    todayRevDate = shiftDateMonth(base, Number(b.dataset.trmove) >= 0 ? 1 : -1);
+    renderView();
+  }));
+  const trDatePick = document.getElementById("tr-date-pick");
+  if (trDatePick) trDatePick.addEventListener("change", () => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trDatePick.value)) { todayRevDate = trDatePick.value; renderView(); }
+  });
+  v.querySelectorAll("[data-trmonth]").forEach(b => b.addEventListener("click", () => {
+    const pmonths = (DATA.profits || []).filter(x => x && validYm(x.month)).map(x => x.month).sort();
+    const minM = pmonths.length ? pmonths[0] : "";
+    const maxM = pmonths.length ? pmonths[pmonths.length - 1] : "";
+    const k = b.dataset.trmonth;
+    let ym = validYm(todayRevMonth) ? todayRevMonth : curMonth();
+    ym = k === "0" ? curMonth() : shiftMonth(ym, Number(k) >= 0 ? 1 : -1);
+    if (minM && ym < minM) ym = minM;
+    if (maxM && ym > maxM) ym = maxM;
+    todayRevMonth = ym;
+    renderView();
+  }));
+  v.querySelectorAll("[data-trm-row]").forEach(tr => {
+    const go = () => { todayRevMonth = tr.dataset.trmRow; renderView(); };
+    tr.addEventListener("click", go);
+    tr.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+  });
+  v.querySelectorAll("[data-trmode]").forEach(b => b.addEventListener("click", () => {
+    const m = b.dataset.trmode === "month" ? "month" : "day";
+    if (m === "month") {
+      const tdNow = /^\d{4}-\d{2}-\d{2}$/.test(todayRevDate) ? todayRevDate : DATA.today;
+      if (validYm(String(tdNow || "").slice(0, 7))) todayRevMonth = String(tdNow).slice(0, 7);
+    } else if (validYm(todayRevMonth)) {
+      todayRevDate = revMonthDay(todayRevMonth);
+    }
+    todayRevMode = m;
+    sessionStorage.setItem("ub_todayrev", todayRevMode);
+    renderView();
+  }));
   v.querySelectorAll("[data-revmonth]").forEach(b => b.addEventListener("click", () => {
     const k = b.dataset.revmonth;
     const cur = validYm(revMonth) ? revMonth : curMonth();
@@ -3205,6 +3316,7 @@ function renderView() {
   v.querySelectorAll("[data-revday]").forEach(b => b.addEventListener("click", () => openRevDayModal(b.dataset.revday)));
   v.querySelectorAll("[data-goto-profit]").forEach(b => b.addEventListener("click", () => {
     profitMode = b.dataset.gotoProfit === "daily" ? "daily" : "pnl";
+    if (profitMode === "daily") revMonth = /^\d{4}-\d{2}-\d{2}$/.test(todayRevDate) ? todayRevDate.slice(0, 7) : curMonth();
     sessionStorage.setItem("ub_profitmode", profitMode);
     curTab = "profit";
     sessionStorage.setItem("ub_tab", curTab);
