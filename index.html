@@ -1328,7 +1328,7 @@ function findRes(room, date, label) {
 }
 
 /* ══════════ 달력 (예약/청소 공통 · 한눈에 20실 + 확대/축소) ══════════ */
-const CLEAN_KIND = { "청소": "clean", "예정": "sched", "청완": "cleandone", "입실": "in", "입완": "indone" };
+const CLEAN_KIND = { "청소": "clean", "예정": "sched", "청완": "cleandone", "입실": "in", "입완": "indone", "퇴실": "out", "대실": "dae" };
 const cleanParts = v => String(v || "").split("/").map(s => s.trim()).filter(Boolean);
 function cleanBadgeHtml(part) {
   const k = CLEAN_KIND[part];
