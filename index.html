@@ -1,0 +1,3041 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>어반스테이 운영보드</title>
+<meta name="theme-color" content="#F6F4EE" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="어반스테이" />
+<link rel="manifest" href="./manifest.webmanifest" />
+<link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+<link rel="icon" type="image/svg+xml" href="./icon.svg" />
+<style>
+  :root {
+    --bg: #F6F4EE;
+    --surface: #FFFFFF;
+    --surface-2: #EFECE3;
+    --ink: #181B1F;
+    --muted: #666D77;
+    --line: #E2DDD2;
+    --accent: #C85A32;
+    --accent-soft: rgba(200, 90, 50, 0.11);
+    --green: #1E6F4E;
+    --green-soft: rgba(30, 111, 78, 0.11);
+    --amber: #B45309;
+    --amber-soft: rgba(180, 83, 9, 0.12);
+    --red: #B91C1C;
+    --red-soft: rgba(185, 28, 28, 0.11);
+    --blue: #2457A6;
+    --blue-soft: rgba(36, 87, 166, 0.11);
+    --shadow: 0 1px 2px rgba(24, 27, 31, 0.05), 0 6px 18px rgba(24, 27, 31, 0.04);
+    /* 시트 달력 색상(시트 조건부 서식과 동일) */
+    --cal-stay: #FFFF00;
+    --cal-stay-airbnb: #FB923C;   /* 에어비앤비 예약 투숙은 주황색으로 구분 */
+    --cal-done: #999999;
+    --cal-paid: #FF0000;
+    --cal-today: #4A86E8;
+    /* 청소 달력 상태 배지 */
+    --c-clean: #B91C1C;
+    --c-sched: #FDE047;
+    --c-sched-ink: #422006;
+    --c-cleandone: #15803D;
+    --c-in: #1D4ED8;
+    --c-indone: #6D28D9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121417;
+      --surface: #1A1D22;
+      --surface-2: #23272E;
+      --ink: #F2F0EA;
+      --muted: #9BA3AE;
+      --line: #2C313A;
+      --accent: #E57A52;
+      --accent-soft: rgba(229, 122, 82, 0.16);
+      --green: #4ADE80;
+      --green-soft: rgba(74, 222, 128, 0.14);
+      --amber: #FBBF24;
+      --amber-soft: rgba(251, 191, 36, 0.14);
+      --red: #F87171;
+      --red-soft: rgba(248, 113, 113, 0.15);
+      --blue: #60A5FA;
+      --blue-soft: rgba(96, 165, 250, 0.15);
+      --shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--ink);
+    font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+    line-height: 1.45;
+  }
+  .mono { font-family: "JetBrains Mono", ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 14px 14px calc(36px + env(safe-area-inset-bottom)); }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 12px;
+  }
+  .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: var(--accent); }
+  h1 { margin: 2px 0 0; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .live-pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--green-soft); color: var(--green); font-weight: 700; }
+  .head-right { display: flex; align-items: center; gap: 8px; }
+  .btn-sm {
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    padding: 8px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; min-height: 36px;
+  }
+  .nav { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 14px; scrollbar-width: none; }
+  .nav::-webkit-scrollbar { display: none; }
+  .tab-btn {
+    flex: 0 0 auto; border: 1px solid var(--line); background: var(--surface); color: var(--muted);
+    padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer; min-height: 38px;
+  }
+  .tab-btn.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-bottom: 14px; }
+  @media (min-width: 720px) { .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 13px; box-shadow: var(--shadow); min-width: 0; }
+  .kpi-label { font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+  .kpi-val { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; word-break: keep-all; }
+  .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .section { margin-bottom: 16px; }
+  .sec-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px; flex-wrap: wrap; }
+  .sec-title { font-size: 14px; font-weight: 700; margin: 0; }
+  .sec-note { font-size: 12px; color: var(--muted); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 13px; box-shadow: var(--shadow); }
+  .row-list { display: flex; flex-direction: column; gap: 10px; }
+  .item-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .item-row:last-child { padding-bottom: 0; border-bottom: 0; }
+  .row-badges { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; flex-shrink: 0; }
+  .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .b-green { background: var(--green-soft); color: var(--green); }
+  .b-amber { background: var(--amber-soft); color: var(--amber); }
+  .b-red { background: var(--red-soft); color: var(--red); }
+  .b-blue { background: var(--blue-soft); color: var(--blue); }
+  .b-gray { background: var(--surface-2); color: var(--muted); }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+  .chip { border: 1px solid var(--line); background: var(--surface); color: var(--muted); padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; min-height: 34px; }
+  .chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .search-inp { flex: 1 1 180px; min-width: 0; border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 8px 11px; border-radius: 10px; font-size: 13px; min-height: 38px; }
+  .chk-item { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); cursor: pointer; user-select: none; }
+  .chk-item:last-child { border-bottom: 0; padding-bottom: 0; }
+  .chk-item:first-child { padding-top: 0; }
+  .chk-box { width: 20px; height: 20px; border-radius: 6px; border: 2px solid var(--line); flex: 0 0 20px; margin-top: 1px; display: grid; place-items: center; }
+  .chk-item.done .chk-box { background: var(--green); border-color: var(--green); color: #fff; }
+  .chk-item.done .chk-title { text-decoration: line-through; color: var(--muted); }
+  .chk-title { font-size: 13.5px; font-weight: 600; }
+  .chk-meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+  /* ── 달력 (시트 달력 탭과 동일 스타일) ── */
+  .cal-legend { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 0 0 9px; font-size: 12px; color: var(--ink); }
+  .cal-legend .lg { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+  .cal-legend .sw { display: inline-block; width: 18px; height: 18px; border-radius: 4px; border: 1px solid rgba(0,0,0,.28); }
+  .sw-stay { background: var(--cal-stay); }
+  .sw-airbnb { background: var(--cal-stay-airbnb); }
+  .sw-done { background: var(--cal-done); }
+  .sw-paid { background: var(--cal-paid); }
+  .sw-today { background: var(--cal-today); }
+  .cal-legend .lg-paid { color: var(--ink); }
+  .cal-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); max-width: 100%; }
+  .cal-tbl { border-collapse: separate; border-spacing: 0; font-size: 11.5px; table-layout: fixed; }
+  .cal-tbl th, .cal-tbl td {
+    border-right: 1px solid #D8D3C6; border-bottom: 1px solid #D8D3C6;
+    padding: 0; height: 40px; width: 68px; min-width: 68px; max-width: 68px;
+    position: relative; text-align: center; vertical-align: middle;
+  }
+  .cal-tbl thead th { background: var(--surface-2); color: var(--muted); font-weight: 600; height: 34px; font-size: 10.5px; line-height: 1.1; }
+  .cal-tbl thead th .wd { display: block; font-size: 9.5px; font-weight: 500; opacity: .8; }
+  .cal-tbl thead th .md { display: block; font-size: 11px; font-weight: 700; }
+  .cal-tbl tr:last-child td { border-bottom: 0; }
+  .cal-tbl td:last-child, .cal-tbl th:last-child { border-right: 0; }
+  .cal-tbl th:first-child, .cal-tbl td:first-child {
+    position: sticky; left: 0; z-index: 4; width: 46px; min-width: 46px; max-width: 46px;
+    background: var(--surface); font-weight: 700; text-align: center; border-right: 1.5px solid var(--line);
+  }
+  .cal-tbl thead th:first-child { background: var(--surface-2); z-index: 5; }
+  .cal-tbl td.cal-stay { background: var(--cal-stay); color: #111; }
+  .cal-tbl td.cal-stay-airbnb { background: var(--cal-stay-airbnb); color: #1B0F04; }
+  .cal-tbl td.cal-done { background: var(--cal-done); color: #111; }
+  .cal-tbl td.cal-paid { background: var(--cal-paid); color: #FFFFFF; font-weight: 800; }
+  .cal-tbl td.cal-today { box-shadow: inset 0 0 0 2px var(--cal-today); }
+  .cal-tbl th.today-col { background: var(--cal-today) !important; color: #FFFFFF !important; }
+  .cal-tbl td.tap { cursor: pointer; }
+  .cal-tbl td.tap:active { filter: brightness(0.9); }
+  .cal-tbl td.has-lbl { z-index: 2; }
+  .cal-lbl {
+    position: absolute; left: 3px; top: 50%; transform: translateY(-50%);
+    white-space: nowrap; pointer-events: none; font-size: 11px; line-height: 1.15;
+    padding-right: 2px;
+  }
+  .cal-tbl td.cal-paid .cal-lbl { color: #FFFFFF; font-weight: 800; }
+
+  /* ── 달력 전환 · 청소 달력 ── */
+  .cal-switch { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); margin: 0 0 10px; max-width: 100%; }
+  .cal-sw-btn { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; padding: 0 16px; min-height: 44px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+  .cal-sw-btn.active { background: var(--ink); color: var(--bg); }
+  .cal-sw-btn:active { filter: brightness(0.94); }
+  .csw { display: inline-block; width: 18px; height: 18px; border-radius: 4px; border: 1px solid rgba(0,0,0,.28); }
+  .cb-clean { background: var(--c-clean); color: #fff; }
+  .cb-sched { background: var(--c-sched); color: var(--c-sched-ink); }
+  .cb-cleandone { background: var(--c-cleandone); color: #fff; }
+  .cb-in { background: var(--c-in); color: #fff; }
+  .cb-indone { background: var(--c-indone); color: #fff; }
+  .cb-other { background: var(--surface-2); color: var(--ink); }
+  /* 단기 달력(동묘·야탑) */
+  .cal-tbl td.cal-short { background: #FDE047; color: #111; }
+  .cal-tbl td.cal-short-up { background: #BFDBFE; color: #0B1B33; }
+  .sw-short { background: #FDE047; }
+  .sw-short-up { background: #BFDBFE; }
+  .seg-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; margin-bottom: 10px; }
+  .seg-row .seg { flex: 1 1 200px; margin-bottom: 0; }
+  .add-res-btn { flex: 0 0 auto; min-height: 44px; padding: 0 13px; border-radius: 12px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+  /* 예약 추가 모달 */
+  .ar-grid { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; align-items: center; margin-top: 8px; }
+  .ar-lb { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+  .ar-inp { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; padding: 8px 10px; }
+  .ar-inp.sel { padding: 0 8px; }
+  textarea.ar-inp { resize: vertical; line-height: 1.4; }
+  .ar-chk { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .ar-chk input { width: 20px; height: 20px; margin: 0; }
+  .ar-preview { margin-top: 10px; background: var(--surface-2); border-radius: 10px; padding: 8px 10px; font-size: 12px; line-height: 1.45; color: var(--ink); word-break: break-word; white-space: pre-wrap; }
+  .ar-preview:empty { display: none; }
+  .cal-tbl td.clean-cell { cursor: pointer; }
+  .cal-tbl td.clean-cell:active { filter: brightness(0.9); }
+  .cbadges { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 100%; padding: 2px 1px; }
+  .cbadge { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 800; line-height: 1.25; letter-spacing: -0.02em; white-space: nowrap; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+  .cbadge.cb-sched { box-shadow: inset 0 0 0 1px #A16207; }
+  .m-badges .cbadge { font-size: 12px; padding: 3px 10px; }
+  .clean-res { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .clean-res:last-child { border-bottom: 0; padding-bottom: 0; }
+  .clean-res-info { min-width: 0; flex: 1 1 150px; }
+  .clean-res .btn-link { flex: 0 0 auto; }
+
+  .res-list { display: flex; flex-direction: column; gap: 8px; }
+  .res-card {
+    display: block; width: 100%; text-align: left; background: var(--surface);
+    border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px;
+    box-shadow: var(--shadow); font: inherit; color: var(--ink); cursor: pointer; min-height: 52px;
+  }
+  .res-card:active { filter: brightness(0.96); }
+  .res-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .res-guest { font-size: 14px; font-weight: 700; }
+  .res-meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; white-space: normal; }
+
+  .pnl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; margin-bottom: 8px; }
+  @media (min-width: 720px) { .pnl-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .warn-note { margin-top: 8px; font-size: 12px; color: var(--amber); background: var(--amber-soft); border-radius: 10px; padding: 8px 10px; }
+
+  .table-wrap { overflow-x: auto; }
+  table.data-tbl { border-collapse: collapse; width: 100%; font-size: 12.5px; white-space: nowrap; }
+  table.data-tbl th, table.data-tbl td { padding: 8px 9px; border-bottom: 1px solid var(--line); text-align: left; }
+  table.data-tbl th { color: var(--muted); font-weight: 600; font-size: 11.5px; }
+  .action-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .btn-link {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 12px; border-radius: 10px;
+    background: var(--surface); border: 1px solid var(--line); color: var(--ink);
+    text-decoration: none; font-size: 12.5px; font-weight: 600; box-shadow: var(--shadow); cursor: pointer;
+  }
+  .btn-link.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn-link.danger { color: var(--red); border-color: var(--red); }
+  .btn-link.is-off { opacity: .45; pointer-events: none; box-shadow: none; }
+  .hidden { display: none; }
+
+  /* ── 예약 상세/컨트롤 모달 ── */
+  .modal-bg {
+    position: fixed; inset: 0; z-index: 60; background: rgba(12, 14, 17, 0.52);
+    display: flex; align-items: flex-end; justify-content: center;
+  }
+  @media (min-width: 640px) { .modal-bg { align-items: center; } }
+  .modal {
+    width: 100%; max-width: 470px; max-height: 90vh; overflow-y: auto;
+    background: var(--surface); color: var(--ink);
+    border-radius: 18px 18px 0 0; padding: 16px 16px calc(18px + env(safe-area-inset-bottom));
+    box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.28);
+  }
+  @media (min-width: 640px) { .modal { border-radius: 18px; padding-bottom: 18px; } }
+  .m-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .m-title { font-size: 18px; font-weight: 800; letter-spacing: -0.01em; }
+  .m-title .m-room { font-size: 13px; color: var(--muted); font-weight: 700; }
+  .m-close {
+    flex: 0 0 44px; width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--surface); color: var(--ink); font-size: 16px; cursor: pointer;
+  }
+  .m-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
+  .m-grid { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 5px 8px; font-size: 12.5px; margin-bottom: 10px; }
+  .m-k { color: var(--muted); }
+  .m-memo { word-break: break-word; white-space: pre-wrap; max-height: 96px; overflow-y: auto; }
+  .m-sec { border-top: 1px solid var(--line); padding-top: 11px; margin-top: 10px; }
+  .m-sec-t { font-size: 12.5px; font-weight: 700; margin-bottom: 8px; }
+  .m-move { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .sel {
+    flex: 1 1 110px; min-height: 44px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; padding: 0 10px;
+  }
+  .m-move-btn { flex: 1 1 170px; }
+  .m-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .m-actions .btn-link { flex: 1 1 130px; }
+  .m-foot { margin-top: 10px; }
+
+  /* ── 올인원 업그레이드: 세그먼트 탭 · KPI 3열 · 달력 확대/축소 · 호실 · 보증금 · 지출 · 안내문자 ── */
+  .seg { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); margin: 0 0 10px; max-width: 100%; }
+  .seg button { flex: 1 1 0; min-width: 0; min-height: 44px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .seg button.active { background: var(--ink); color: var(--bg); }
+  .seg button:active { filter: brightness(0.94); }
+  .seg-n { font-size: 10.5px; font-weight: 600; opacity: .72; margin-left: 2px; }
+  .seg-4 button { font-size: 12.5px; padding: 0 3px; }
+  .seg-4 .seg-n { font-size: 10px; }
+
+  .kpi-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  @media (min-width: 720px) { .kpi-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .kpi-grid.cols-3 .kpi { padding: 10px 10px; }
+  .kpi-grid.cols-3 .kpi-val { font-size: 15px; word-break: normal; overflow-wrap: anywhere; }
+  .kpi-grid.cols-3 .kpi-label { font-size: 11px; }
+  .kpi-grid.cols-3 .kpi-sub { font-size: 10.5px; }
+
+  /* 달력 컨트롤 (한눈에 20실 + 확대/축소) */
+  .cal-ctls { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .cal-nav { margin-bottom: 0; }
+  .cal-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .zoom-box { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); padding: 2px; }
+  .zbtn { width: 40px; height: 40px; border-radius: 999px; border: 0; background: transparent; color: var(--ink); font-size: 20px; font-weight: 700; cursor: pointer; line-height: 1; }
+  .zbtn:active { background: var(--surface-2); }
+  .zbtn:disabled { opacity: .35; cursor: default; }
+  .zval { min-width: 42px; text-align: center; font-size: 12.5px; font-weight: 700; }
+  .cal-tbl th, .cal-tbl td { height: var(--cal-h, 40px); width: var(--cal-w, 68px); min-width: var(--cal-w, 68px); max-width: var(--cal-w, 68px); }
+  .cal-tbl thead th { height: var(--cal-hh, 34px); font-size: var(--cal-hf, 10.5px); }
+  .cal-tbl th:first-child, .cal-tbl td:first-child { width: var(--cal-rw, 46px); min-width: var(--cal-rw, 46px); max-width: var(--cal-rw, 46px); }
+  .cal-tbl .cal-lbl { font-size: var(--cal-f, 11px); }
+  .cal-tbl .cbadge { font-size: var(--cal-bf, 10px); }
+  .cal-fit .cal-tbl thead th .wd { font-size: calc(var(--cal-hf, 10.5px) * 0.85); }
+  .cal-fit .cal-tbl thead th .md { font-size: var(--cal-hf, 10.5px); }
+  .cal-fit .cbadges { gap: 0; padding: 0 1px; }
+  .cal-fit .cbadge { padding: 0 3px; }
+  .cal-fit .cal-lbl { left: 2px; }
+
+  /* 호실 탭 */
+  .room-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .room-tools .seg { margin-bottom: 0; flex: 0 0 auto; min-width: 120px; }
+  .room-sort-sel { flex: 1 1 120px; min-width: 0; }
+  .room-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  @media (min-width: 560px) and (max-width: 759px) { .room-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (min-width: 760px) { .room-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .room-tile { display: block; width: 100%; min-width: 0; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px; box-shadow: var(--shadow); font: inherit; color: var(--ink); cursor: pointer; min-height: 44px; overflow: hidden; }
+  .room-tile:active { filter: brightness(0.96); }
+  .room-tile.vacant { background: var(--surface-2); }
+  .room-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .room-no { font-size: 15px; font-weight: 800; }
+  .room-tenant { font-size: 13.5px; font-weight: 700; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .room-tile.vacant .room-tenant { color: var(--muted); font-weight: 600; }
+  .room-meta { font-size: 10.5px; color: var(--muted); margin-top: 1px; overflow-wrap: anywhere; line-height: 1.35; }
+  .room-next { font-size: 10.5px; color: var(--blue); font-weight: 700; margin-top: 2px; overflow-wrap: anywhere; line-height: 1.3; }
+  .room-clean-line { margin-top: 3px; }
+  .room-tile .cbadge { font-size: 10px; padding: 1px 5px; }
+  .rtable { border-collapse: collapse; width: 100%; font-size: 12px; }
+  .rtable th, .rtable td { border-bottom: 1px solid var(--line); padding: 7px 6px; text-align: left; white-space: nowrap; }
+  .rtable th { color: var(--muted); font-weight: 600; font-size: 11px; }
+  .rt-row { cursor: pointer; }
+  .rt-row:active { filter: brightness(0.96); }
+  .rt-row.rt-vacant td { color: var(--muted); }
+  .print-only { display: none; }
+  @media print {
+    body { background: #fff !important; color: #000 !important; }
+    .wrap { max-width: none; padding: 0; }
+    header, .nav, .action-bar, .no-print, .room-screen, #modal-root { display: none !important; }
+    .print-only { display: block !important; }
+    .print-head h1 { font-size: 20px; margin: 0 0 4px; }
+    .print-head div { font-size: 12px; margin-bottom: 10px; }
+    .rtable { font-size: 11px; }
+    .rtable th, .rtable td { border: 1px solid #999; padding: 4px 5px; white-space: normal; }
+    .rtable .badge, .rtable .cbadge { border: 1px solid #999; background: transparent !important; color: #000 !important; box-shadow: none !important; }
+    @page { margin: 12mm; }
+  }
+
+  /* 월세 · 보증금 · 지출 카드 */
+  .rent-card, .dep-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; box-shadow: var(--shadow); }
+  .rent-actions, .dep-actions { margin-top: 8px; }
+  .rent-actions .btn-link, .dep-actions .btn-link { flex: 1 1 130px; }
+  .dep-amt { font-size: 13.5px; font-weight: 700; margin-top: 3px; }
+  .dep-reason { margin-top: 2px; overflow-wrap: anywhere; }
+  .exp-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .exp-row:last-child { padding-bottom: 0; border-bottom: 0; }
+  .exp-main { min-width: 0; flex: 1; }
+  .exp-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .exp-amt { font-weight: 800; font-size: 13.5px; white-space: nowrap; }
+
+  /* 안내 문자 · 계좌/문구 설정 모달 */
+  .msg-tpls { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; }
+  .msg-text { width: 100%; min-height: 120px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; line-height: 1.5; padding: 10px 11px; resize: vertical; }
+  .set-form { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  .set-lb { font-size: 12px; font-weight: 700; color: var(--muted); margin-top: 4px; }
+  .set-inp { width: 100%; flex: none; }
+  .amber-text { color: var(--amber); }
+  .toast { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 120; background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: 13px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.25); max-width: calc(100% - 32px); text-align: center; }
+
+
+  @media (max-width: 520px) {
+    .eyebrow { display: none; }
+    header { padding-bottom: 8px; margin-bottom: 8px; gap: 6px 10px; }
+    h1 { font-size: 18px; margin-top: 0; }
+    .btn-sm { padding: 6px 10px; }
+    .cal-legend { font-size: 11px; gap: 6px 10px; margin-bottom: 5px; }
+    .cal-legend .sw { width: 14px; height: 14px; }
+    .cal-switch { margin-bottom: 6px; }
+    .cal-ctls { margin-bottom: 6px; }
+  }
+
+  /* ── 웹 전용: 접속 비밀번호 로그인 · 로그아웃 ── */
+  body.locked .wrap { display: none; }
+  #login-screen { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 22px; background: var(--bg); }
+  #login-screen.hidden { display: none; }
+  .login-card { width: 100%; max-width: 360px; background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 28px 22px 22px; box-shadow: var(--shadow); text-align: center; }
+  .login-logo { width: 74px; height: 74px; border-radius: 20px; margin: 0 auto 12px; display: block; box-shadow: 0 8px 20px rgba(200, 90, 50, .22); }
+  .login-title { display: block; margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -0.02em; justify-content: center; }
+  .login-sub { margin: 6px 0 18px; font-size: 13px; color: var(--muted); }
+  .login-input { width: 100%; min-height: 54px; border: 1.5px solid var(--line); border-radius: 13px; background: var(--surface); color: var(--ink); font: inherit; font-size: 18px; font-weight: 700; letter-spacing: .08em; text-align: center; padding: 8px 12px; }
+  .login-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .login-btn { width: 100%; min-height: 52px; margin-top: 10px; border: 0; border-radius: 13px; background: var(--accent); color: #fff; font: inherit; font-size: 15.5px; font-weight: 800; cursor: pointer; }
+  .login-btn:active { filter: brightness(.94); }
+  .login-btn:disabled { opacity: .6; cursor: default; }
+  .login-err { min-height: 20px; margin-top: 10px; font-size: 12.5px; font-weight: 700; color: var(--red); }
+  .login-hint { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 11.5px; line-height: 1.6; color: var(--muted); }
+  #btn-logout { color: var(--muted); }
+  @media (max-width: 420px) { .head-right { gap: 6px; } #btn-logout { padding: 6px 9px; } }
+
+</style>
+</head>
+<body class="locked">
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">URBANSTAY ANYANG · LIVE SHEET BOARD</div>
+      <h1>어반스테이 운영보드 <span class="live-pill">실시간 시트 연동</span></h1>
+    </div>
+    <div class="head-right">
+      <span id="sync-status" class="sec-note mono"></span>
+      <button class="btn-sm" id="btn-msgset">계좌·문구</button>
+      <button class="btn-sm" id="btn-refresh">새로고침</button>
+      <button class="btn-sm" id="btn-logout">로그아웃</button>
+    </div>
+  </header>
+
+  <nav class="nav" id="nav"></nav>
+  <div id="view"></div>
+
+  <div class="action-bar">
+    <a class="btn-link primary" href="prompt:어반스테이 운영보드에서 새 예약·연장 또는 방 배정 시트에 반영해 줘">새 예약 · 방 배정 요청</a>
+    <a class="btn-link" href="prompt:어반스테이 운영보드 기준 미납 월세 입금 확인·안내 초안 써 줘">미납 월세 처리</a>
+    <a class="btn-link" href="prompt:어반스테이 지출 내역 추가해 줘">지출 추가</a>
+  </div>
+</div>
+<div id="modal-root"></div>
+
+<div id="login-screen">
+  <div class="login-card">
+    <img class="login-logo" src="./icon.svg" alt="어반스테이 운영보드" />
+    <div class="eyebrow" style="display:block;margin-bottom:4px">URBANSTAY ANYANG</div>
+    <h1 class="login-title">어반스테이 운영보드</h1>
+    <p class="login-sub" id="login-sub">접속 비밀번호를 입력해 주세요</p>
+    <form id="login-form" autocomplete="off">
+      <input id="login-code" class="login-input" type="password" inputmode="text" placeholder="비밀번호" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="접속 비밀번호" />
+      <button id="login-submit" class="login-btn" type="submit">열기</button>
+    </form>
+    <div id="login-err" class="login-err" role="alert"></div>
+    <div class="login-hint">한 번 입력하면 이 기기에 기억해요.<br/>📲 아이폰 사파리: 공유 → <b>홈 화면에 추가</b><br/>🤖 안드로이드 크롬: 메뉴 → <b>홈 화면에 추가</b></div>
+  </div>
+</div>
+
+
+<script>
+const FALLBACK = {
+  today: "",
+  kpis: { totalRooms: 20, usedRooms: 0, vacantRooms: 20, todayIn: 0, todayOut: 0, cleanPending: 0, estSales: 0, estExpense: 0, estProfit: 0, estMargin: 0, depositHeld: 0, month: "", stayu: { dongmyo: 0, yatap: 0, urban: 0, total: 0, profitTotal: 0 } },
+  roomStatus: [], reservations: [], rents: [], expenses: [], profits: [], applications: [], checks: [], deposits: [], shortRentals: [],
+  calendar: { dates: [], rooms: [], runs: {}, status: {}, flags: {} },
+  cleaningCalendar: { dates: [], rooms: [], grid: {} }, pnl: {},
+  priorUnpaid: null
+};
+
+/* api/load 를 64KB 아래로 줄이려고 날짜 목록을 {'d0','n'}으로 보낸다 → 페이지에서 날짜 배열로 되돌린다. */
+function unpackCalDates(cal) {
+  if (!cal || !cal.dates) return cal;
+  const d = cal.dates;
+  if (!Array.isArray(d) && d.d0 && d.n) {
+    const arr = [];
+    const base = new Date(d.d0 + "T00:00:00Z");
+    for (let i = 0; i < d.n; i++) {
+      const x = new Date(base.getTime());
+      x.setUTCDate(base.getUTCDate() + i);
+      arr.push(x.toISOString().slice(0, 10));
+    }
+    cal.dates = arr;
+  }
+  return cal;
+}
+function normalizeData(obj) {
+  if (!obj) return obj;
+  if (obj.calendar) unpackCalDates(obj.calendar);
+  if (obj.cleaningCalendar) unpackCalDates(obj.cleaningCalendar);
+  return obj;
+}
+let DATA = Object.assign({}, FALLBACK);
+normalizeData(DATA);
+if (!Array.isArray(DATA.deposits)) DATA.deposits = [];
+if (!Array.isArray(DATA.shortRentals)) DATA.shortRentals = [];
+
+const TABS = [
+  ["today", "오늘"],
+  ["calendar", "달력"],
+  ["shortcal", "단기 달력"],
+  ["reservations", "예약"],
+  ["rooms", "호실"],
+  ["clean", "청소"],
+  ["rent", "월세"],
+  ["deposit", "보증금"],
+  ["profit", "매출"],
+  ["applications", "입실"],
+  ["checks", "점검"]
+];
+const DEFAULT_ROOMS = ["201","202","203","204","205","206","207","208","209","210","301","302","303","304","305","306","307","308","309","310"];
+
+let curTab = sessionStorage.getItem("ub_tab") || "today";
+if (curTab === "expenses") curTab = "profit";
+if (!TABS.some(t => t[0] === curTab)) curTab = "today";
+let resQuery = "", resFilter = "staying", expFilter = "전체", calStartOffset = 0;
+let resMode = sessionStorage.getItem("ub_resmode") === "short" ? "short" : "urban";
+let srFilter = "staying";    // staying | upcoming | all
+let srBranch = "all";        // all | 동묘 | 야탑
+let srQuery = "";
+let calMode = sessionStorage.getItem("ub_calmode") || "res";
+let calFit = sessionStorage.getItem("ub_calfit") !== "0";
+const CAL_ZOOMS = [65, 80, 100, 120, 150];
+let calZoom = Number(sessionStorage.getItem("ub_calzoom"));
+if (CAL_ZOOMS.indexOf(calZoom) < 0) calZoom = calFit ? 65 : 100;
+/* 단기 달력(동묘·야탑)은 따로 연다: 어반 달력(201~310호)과 합치지 않는다 */
+const SHORT_BRANCHES = ["동묘", "야탑"];
+let srCalMode = sessionStorage.getItem("ub_srcalmode") === "clean" ? "clean" : "res";
+let srCalStartOffset = 0;
+let srCalFit = sessionStorage.getItem("ub_srcalfit") === "1";
+let srCalZoom = Number(sessionStorage.getItem("ub_srcalzoom"));
+if (CAL_ZOOMS.indexOf(srCalZoom) < 0) srCalZoom = srCalFit ? 65 : 100;
+let rentPay = "all";        // all | paid | unpaid
+let rentMonth = "cur";      // cur | next | all
+let roomView = sessionStorage.getItem("ub_room_view") === "table" ? "table" : "tile";
+let roomSort = sessionStorage.getItem("ub_room_sort") || "room";
+if (["room", "payday", "end", "vacant", "rent"].indexOf(roomSort) < 0) roomSort = "room";
+let depositFilter = "all";  // all | held | unpaid | returned
+let profitMode = sessionStorage.getItem("ub_profitmode") === "exp" ? "exp" : "pnl";
+if (sessionStorage.getItem("ub_tab") === "expenses") profitMode = "exp";
+
+const won = n => Number(n || 0).toLocaleString("ko-KR");
+const wonW = n => won(n) + "원";
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+const curMonth = () => (DATA.kpis && DATA.kpis.month) || (DATA.today || "").slice(0, 7);
+const monthNum = () => Number(curMonth().slice(5, 7)) || "";
+const shortMD = iso => String(iso || "").slice(5).replace("-", "/");
+const isPaidRent = r => { const s = String(r && r.state || ""); return s.indexOf("완료") >= 0 && s.indexOf("미완료") < 0; };
+const isCancelRent = r => String(r && r.state || "").indexOf("취소") >= 0;
+const isUnpaidRent = r => !isPaidRent(r) && !isCancelRent(r);
+
+function addDays(iso, d) {
+  const dt = new Date(iso + "T00:00:00Z");
+  dt.setUTCDate(dt.getUTCDate() + d);
+  return dt.toISOString().slice(0, 10);
+}
+function nextMonthOf(ym) {
+  const y = Number(String(ym).slice(0, 4)), m = Number(String(ym).slice(5, 7));
+  return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
+}
+const CAL_WD = ["일", "월", "화", "수", "목", "금", "토"];
+const wdOf = d => CAL_WD[new Date(d + "T00:00:00Z").getUTCDay()];
+function koDate(iso) {
+  const d = String(iso || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return "";
+  const p = d.split("-");
+  return `${p[0]}년 ${Number(p[1])}월 ${Number(p[2])}일 (${wdOf(d)})`;
+}
+function phoneFromText(text) {
+  const m = String(text || "").match(/01[016789][\s.-]?\d{3,4}[\s.-]?\d{4}/);
+  return m ? m[0] : "";
+}
+
+function showToast(msg) {
+  const old = document.getElementById("ub-toast");
+  if (old) old.remove();
+  const el = document.createElement("div");
+  el.id = "ub-toast";
+  el.className = "toast";
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => { if (el.parentNode) el.remove(); }, 2200);
+}
+
+/* ══════════ 계좌·문구 설정 (localStorage) · 안내 문자 ══════════ */
+const MSG_KEYS = {
+  name: "ub_msg_name",
+  account: "ub_msg_account",
+  rent: "ub_msg_tpl_rent",
+  expiry: "ub_msg_tpl_expiry",
+  movein: "ub_msg_tpl_movein",
+  moveout: "ub_msg_tpl_moveout",
+  short: "ub_msg_tpl_short"
+};
+const MSG_TPL_NAMES = { rent: "월세 납부", expiry: "만기 연장", movein: "입실 안내", moveout: "퇴실 안내", short: "단기임대" };
+const MSG_DEFAULT_TPL = {
+  rent: "[{숙소명}]\n{이름}님, 안녕하세요.\n{호실} 월세 납부 안내드립니다.\n\n· 월세: {금액}원\n· 납부일: {날짜}\n· 입금 계좌: {계좌}\n\n확인 후 입금 부탁드립니다. 감사합니다.",
+  expiry: "[{숙소명}]\n{이름}님, 안녕하세요.\n{호실} 만기 연장 확인차 연락드립니다.\n\n· 만기일: {날짜}\n\n계속 거주하실 예정이면 연장 여부를 알려 주세요.\n편하게 회신 부탁드립니다. 감사합니다.",
+  movein: "[{숙소명}]\n{이름}님, 안녕하세요.\n{호실} 입실 안내드립니다.\n\n· 입실일: {날짜}\n· 호실: {호실}\n\n입실 시간과 준비물이 궁금하시면 편하게 연락 주세요.\n입실일에 뵙겠습니다. 감사합니다.",
+  moveout: "[{숙소명}]\n{이름}님, 안녕하세요.\n{호실} 퇴실 안내드립니다.\n\n· 퇴실일: {날짜}\n· 보증금: {금액}원\n\n퇴실 당일 열쇠 반납과 짐 정리를 부탁드립니다.\n보증금은 퇴실 확인 후 정산해 드리겠습니다. 감사합니다.",
+  short: "[{지점}] {이름}님, 안녕하세요.\n단기임대 이용 안내드립니다.\n\n· 입실일: {입실일}\n· 퇴실일: {퇴실일}\n· 총 이용료: {금액}원\n\n입실·퇴실 시간이나 시설 관련 궁금하신 점은 편하게 연락 주세요.\n감사합니다."
+};
+function getMsgSettings() {
+  return {
+    name: localStorage.getItem(MSG_KEYS.name) || "",
+    account: localStorage.getItem(MSG_KEYS.account) || "",
+    rent: localStorage.getItem(MSG_KEYS.rent) || "",
+    expiry: localStorage.getItem(MSG_KEYS.expiry) || "",
+    movein: localStorage.getItem(MSG_KEYS.movein) || "",
+    moveout: localStorage.getItem(MSG_KEYS.moveout) || "",
+    short: localStorage.getItem(MSG_KEYS.short) || ""
+  };
+}
+function tplFor(tpl) {
+  const s = getMsgSettings();
+  return s[tpl] || MSG_DEFAULT_TPL[tpl] || "";
+}
+function msgValues(tpl, ctx) {
+  const s = getMsgSettings();
+  const host = ctx.branch ? (ctx.branch + " 숙소") : (s.name || "어반스테이 안양점");
+  const account = s.account || "(계좌·문구 설정에서 입금 계좌를 넣어 주세요)";
+  let dateVal = "";
+  if (tpl === "movein") dateVal = ctx.ci;
+  else if (tpl === "expiry" || tpl === "moveout") dateVal = ctx.co;
+  else dateVal = ctx.dueDate || ctx.co || ctx.ci;
+  const dep = Number(ctx.deposit) || 0;
+  const ded = Number(ctx.deduct) || 0;
+  const ret = Math.max(0, dep - ded);
+  const amt = tpl === "moveout" ? dep : (Number(ctx.amount) || 0);
+  const roomLabel = ctx.room ? (String(ctx.room).replace(/호$/, "") + "호") : "";
+  return {
+    "{숙소명}": host,
+    "{이름}": ctx.name || "입주자",
+    "{호실}": roomLabel,
+    "{금액}": won(amt),
+    "{날짜}": koDate(dateVal) || "(날짜 확인 필요)",
+    "{계좌}": account,
+    "{월세}": won(ctx.rent != null ? ctx.rent : (Number(ctx.amount) || 0)),
+    "{보증금}": won(dep),
+    "{차감}": won(ded),
+    "{환급}": won(ret),
+    "{지점}": ctx.branch || "",
+    "{입실일}": koDate(ctx.ci) || "-",
+    "{퇴실일}": koDate(ctx.co) || "-",
+    "{정산금}": won(ctx.payout != null ? ctx.payout : 0),
+    "{수수료}": won(ctx.fee != null ? ctx.fee : 0)
+  };
+}
+function fillMsgTemplate(text, tpl, ctx) {
+  const vals = msgValues(tpl, ctx);
+  let out = String(text || "");
+  Object.keys(vals).sort((a, b) => b.length - a.length).forEach(k => { out = out.split(k).join(vals[k]); });
+  return out;
+}
+function buildMsgText(tpl, ctx) {
+  return fillMsgTemplate(tplFor(tpl), tpl, ctx);
+}
+function smsHref(phone, body) {
+  const num = String(phone || "").replace(/[^\d+]/g, "");
+  const ua = navigator.userAgent || "";
+  const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  return "sms:" + num + (isIOS ? "&" : "?") + "body=" + encodeURIComponent(body);
+}
+/* 폰에서는 클립보드 API가 막히므로 execCommand로 한 번 시도하고,
+   안 되면 문구 입력칸(msg-text)을 그대로 선택해 길게 눌러 복사할 수 있게 둔다. */
+async function copyText(text) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.top = "0";
+  ta.style.left = "-9999px";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  try {
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  } catch (err) {
+    ta.remove();
+    return false;
+  }
+}
+function selectMsgText() {
+  const el = document.getElementById("msg-text");
+  if (!el) return;
+  try { el.focus(); el.select(); el.setSelectionRange(0, el.value.length); } catch (err) { /* ignore */ }
+}
+
+/* ══════════ 호실 · 보증금 도우미 ══════════ */
+function rentRowFor(room, name) {
+  const cm = curMonth();
+  const list = (DATA.rents || []).filter(x =>
+    x.room === room && x.name === name && String(x.month || "") >= cm && !isCancelRent(x)
+  ).sort((a, b) => String(a.dueDate || "9999").localeCompare(String(b.dueDate || "9999")) || String(a.month).localeCompare(String(b.month)));
+  return list.find(x => !isPaidRent(x)) || list[0] || null;
+}
+function depStatus(d) {
+  const s = String(d && d.state || "");
+  if (s.indexOf("미수령") >= 0 || s.indexOf("수령 확인") >= 0) return "unpaid";
+  if (s.indexOf("정산완료") >= 0 || s.indexOf("차액") >= 0) return "returned";
+  if (s.indexOf("보관") >= 0) return "held";
+  if ((Number(d && d.bal) || 0) > 0) return "held";
+  if ((d && d.retDate) || (d && d.retAmt) || (d && d.deduct)) return "returned";
+  return "unpaid";
+}
+function depositRowFor(room, name) {
+  const list = (DATA.deposits || []).filter(d => d.room === room && (!name || d.name === name));
+  if (!list.length) return null;
+  return list.find(d => depStatus(d) === "held") || list[list.length - 1];
+}
+function depositOf(room, name) {
+  const d = depositRowFor(room, name);
+  if (d) return Number(d.bal || d.expect || d.init || 0) || 0;
+  const r = (DATA.reservations || []).find(x => x.room === room && (!name || x.guest === name) && x.deposit);
+  return r ? (Number(r.deposit) || 0) : 0;
+}
+function ctxFromRes(r) {
+  const rent = rentRowFor(r.room, r.guest);
+  const amt = (rent && rent.dueAmt) || r.amount || 0;
+  return {
+    room: r.room, name: r.guest,
+    phone: phoneFromText(r.memo),
+    amount: amt, rent: amt,
+    deposit: r.deposit || depositOf(r.room, r.guest) || 0,
+    ci: r.ci, co: r.co,
+    dueDate: rent ? rent.dueDate : (r.ci || r.co || "")
+  };
+}
+function defaultTplForRes(r) {
+  const today = DATA.today;
+  if (r.ci && r.ci > today) return "movein";
+  if (r.kind === "장기") {
+    if (r.co && r.co <= addDays(today, 30)) return "expiry";
+    return "rent";
+  }
+  return "moveout";
+}
+
+/* ══════════ 안내 문자 모달 ══════════ */
+let modalRes = null;
+let msgCtx = null;       // { ctx, tpl }
+let lastMsgCtx = null;
+
+function closeModal() {
+  modalRes = null;
+  msgCtx = null;
+  const root = document.getElementById("modal-root");
+  if (root) root.innerHTML = "";
+}
+
+function refreshMsgSms() {
+  const link = document.getElementById("msg-sms");
+  const ta = document.getElementById("msg-text");
+  if (!link || !ta || !msgCtx) return;
+  const text = ta.value.trim();
+  link.setAttribute("href", smsHref(msgCtx.ctx.phone || "", text));
+}
+
+function renderMsgModal() {
+  if (!msgCtx) return;
+  const ctx = msgCtx.ctx;
+  const tpl = msgCtx.tpl;
+  const text = buildMsgText(tpl, ctx);
+  const phone = ctx.phone || "";
+  const st = getMsgSettings();
+  const root = document.getElementById("modal-root");
+  root.innerHTML = `
+  <div class="modal-bg" id="msg-bg">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="안내 문자">
+      <div class="m-head">
+        <div>
+          <div class="m-title">안내 문자 ${ctx.room ? `<span class="mono m-room">${esc(ctx.room)}호</span>` : (ctx.branch ? `<span class="m-room">${esc(ctx.branch)} 단기임대</span>` : "")}</div>
+          <div class="sec-note">받는 사람: <b>${esc(ctx.name || "이름 없음")}</b>${phone ? ` · <span class="mono">${esc(phone)}</span>` : ` · <span class="amber-text">연락처 없음</span>`}</div>
+        </div>
+        <button type="button" class="m-close" id="msg-close" aria-label="닫기">✕</button>
+      </div>
+      <div class="msg-tpls" role="group" aria-label="안내 문구 종류">
+        ${Object.keys(MSG_TPL_NAMES).map(k => `<button type="button" class="chip ${tpl === k ? "active" : ""}" data-msgtpl="${k}">${MSG_TPL_NAMES[k]}</button>`).join("")}
+      </div>
+      <textarea id="msg-text" class="msg-text" rows="9" aria-label="안내 문구">${esc(text)}</textarea>
+      <div class="sec-note" style="margin-top:6px">입금 계좌: <b>${esc(st.account || "아직 없음")}</b> · 문구는 여기서 고쳐 바로 보낼 수 있어요.</div>
+      <div class="m-actions" style="margin-top:10px">
+        <a class="btn-link primary" id="msg-sms" href="#">문자(sms:)</a>
+        <button type="button" class="btn-link" id="msg-share">공유/카톡</button>
+        <button type="button" class="btn-link" id="msg-copy">복사</button>
+      </div>
+      <div class="m-actions" style="margin-top:8px">
+        <button type="button" class="btn-link" id="msg-open-set">계좌·문구 설정</button>
+      </div>
+      <div class="sec-note m-foot">문자(sms:)를 누르면 문자 앱이 열려요. 공유/카톡은 공유 시트를 열고, 복사는 문구를 클립보드에 담아요.</div>
+    </div>
+  </div>`;
+  document.getElementById("msg-close").addEventListener("click", closeModal);
+  document.getElementById("msg-bg").addEventListener("click", e => { if (e.target.id === "msg-bg") closeModal(); });
+  root.querySelectorAll("[data-msgtpl]").forEach(b => b.addEventListener("click", () => {
+    if (!msgCtx) return;
+    msgCtx.tpl = b.dataset.msgtpl;
+    lastMsgCtx = { ctx: Object.assign({}, msgCtx.ctx), tpl: msgCtx.tpl };
+    renderMsgModal();
+  }));
+  const ta = document.getElementById("msg-text");
+  ta.addEventListener("input", refreshMsgSms);
+  refreshMsgSms();
+  document.getElementById("msg-share").addEventListener("click", async () => {
+    const text = ta.value.trim();
+    if (navigator.share) {
+      try { await navigator.share({ text: text }); return; } catch (err) { if (err && err.name === "AbortError") return; }
+    }
+    const ok = await copyText(text);
+    if (!ok) selectMsgText();
+    showToast(ok ? "공유 대신 문구를 복사했어요" : "문구를 길게 눌러 복사해 주세요");
+  });
+  document.getElementById("msg-copy").addEventListener("click", async () => {
+    const ok = await copyText(ta.value.trim());
+    if (!ok) selectMsgText();
+    showToast(ok ? "안내 문구를 복사했어요" : "문구를 길게 눌러 복사해 주세요");
+  });
+  document.getElementById("msg-open-set").addEventListener("click", () => {
+    if (msgCtx) lastMsgCtx = { ctx: Object.assign({}, msgCtx.ctx), tpl: msgCtx.tpl };
+    openMsgSettings(true);
+  });
+}
+
+function openMsgModal(ctx, tpl) {
+  msgCtx = { ctx: Object.assign({}, ctx || {}), tpl: tpl || "rent" };
+  lastMsgCtx = { ctx: Object.assign({}, msgCtx.ctx), tpl: msgCtx.tpl };
+  renderMsgModal();
+}
+
+/* ══════════ 계좌·문구 설정 모달 ══════════ */
+function openMsgSettings(fromMsg) {
+  const s = getMsgSettings();
+  const root = document.getElementById("modal-root");
+  root.innerHTML = `
+  <div class="modal-bg" id="set-bg">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="계좌·문구 설정">
+      <div class="m-head">
+        <div>
+          <div class="m-title">계좌·문구 설정</div>
+          <div class="sec-note">숙소명·입금 계좌와 4종 안내 문구를 저장해 두면 문자에 자동으로 채워져요.</div>
+        </div>
+        <button type="button" class="m-close" id="set-close" aria-label="닫기">✕</button>
+      </div>
+      <div class="set-form">
+        <label class="set-lb" for="set-name">숙소명</label>
+        <input class="search-inp set-inp" id="set-name" value="${esc(s.name)}" placeholder="어반스테이 안양점" />
+        <label class="set-lb" for="set-account">입금 계좌</label>
+        <input class="search-inp set-inp" id="set-account" value="${esc(s.account)}" placeholder="예: 국민은행 123-45-678901 예금주 박우람" />
+        ${["rent", "expiry", "movein", "moveout", "short"].map(k => `
+          <label class="set-lb" for="set-tpl-${k}">${MSG_TPL_NAMES[k]} 문구</label>
+          <textarea class="msg-text" id="set-tpl-${k}" rows="5">${esc(s[k] || MSG_DEFAULT_TPL[k])}</textarea>
+        `).join("")}
+        <div class="sec-note">바꿀 자리: <b>{이름}</b> <b>{호실}</b> <b>{금액}</b> <b>{날짜}</b> <b>{계좌}</b> <b>{숙소명}</b> · 단기임대: <b>{지점}</b> <b>{입실일}</b> <b>{퇴실일}</b> <b>{정산금}</b> — 저장하면 다음에 열 때도 그대로 나와요.</div>
+      </div>
+      <div class="m-actions" style="margin-top:10px">
+        <button type="button" class="btn-link primary" id="set-save">저장</button>
+        <button type="button" class="btn-link" id="set-reset">기본 문구로 되돌리기</button>
+      </div>
+      <div class="sec-note m-foot">저장한 계좌·문구는 시트 서버에도 저장돼 고은님·남편분 기기에서 함께 보여요.</div>
+    </div>
+  </div>`;
+  const backToMsg = () => {
+    if (fromMsg && lastMsgCtx) { msgCtx = { ctx: Object.assign({}, lastMsgCtx.ctx), tpl: lastMsgCtx.tpl }; renderMsgModal(); }
+    else closeModal();
+  };
+  document.getElementById("set-close").addEventListener("click", backToMsg);
+  document.getElementById("set-bg").addEventListener("click", e => { if (e.target.id === "set-bg") backToMsg(); });
+  document.getElementById("set-reset").addEventListener("click", () => {
+    ["rent", "expiry", "movein", "moveout", "short"].forEach(k => {
+      localStorage.removeItem(MSG_KEYS[k]);
+      const el = document.getElementById("set-tpl-" + k);
+      if (el) el.value = MSG_DEFAULT_TPL[k];
+    });
+    showToast("기본 문구로 되돌렸어요");
+  });
+  document.getElementById("set-save").addEventListener("click", () => {
+    const name = document.getElementById("set-name").value.trim();
+    const account = document.getElementById("set-account").value.trim();
+    if (name) localStorage.setItem(MSG_KEYS.name, name); else localStorage.removeItem(MSG_KEYS.name);
+    if (account) localStorage.setItem(MSG_KEYS.account, account); else localStorage.removeItem(MSG_KEYS.account);
+    ["rent", "expiry", "movein", "moveout", "short"].forEach(k => {
+      const v = document.getElementById("set-tpl-" + k).value.trim();
+      if (v && v !== MSG_DEFAULT_TPL[k].trim()) localStorage.setItem(MSG_KEYS[k], v);
+      else localStorage.removeItem(MSG_KEYS[k]);
+    });
+    showToast("계좌·문구를 저장했어요");
+    pushSettingsToServer();
+    backToMsg();
+  });
+}
+
+/* ══════════ 내비게이션 ══════════ */
+function renderNav() {
+  const nav = document.getElementById("nav");
+  nav.innerHTML = TABS.map(([id, label]) => `<button class="tab-btn ${curTab === id ? "active" : ""}" data-tab="${id}">${label}</button>`).join("");
+  nav.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    curTab = b.dataset.tab;
+    sessionStorage.setItem("ub_tab", curTab);
+    renderNav();
+    renderView();
+  }));
+}
+
+/* ── 오늘 청소 예정 호실 (청소 달력에서 오늘 칸이 '청소' 또는 '청소/...'인 호실) ── */
+function todayCleanInfo() {
+  const CC = DATA.cleaningCalendar || {};
+  const dates = CC.dates || [];
+  const idx = dates.indexOf(DATA.today);
+  if (idx < 0) return [];
+  const grid = CC.grid || {};
+  const rooms = (CC.rooms && CC.rooms.length) ? CC.rooms
+    : ((DATA.calendar && DATA.calendar.rooms && DATA.calendar.rooms.length) ? DATA.calendar.rooms : DEFAULT_ROOMS);
+  const out = [];
+  rooms.forEach(rm => {
+    const cells = grid[rm] || {};
+    const val = String(cells[idx] == null ? "" : cells[idx]).trim();
+    const parts = cleanParts(val);
+    if (parts.indexOf("청소") >= 0) out.push({ room: rm, val: val, parts: parts });
+  });
+  out.sort((a, b) => String(a.room).localeCompare(String(b.room)));
+  return out;
+}
+
+/* ── 오늘 체크리스트: 시트 데이터에서 실시간 생성 (날짜별 ID라 다음 날이면 자동으로 새 목록) ── */
+function buildTodayChecks() {
+  const today = DATA.today;
+  const cm = curMonth();
+  const weekEnd = addDays(today, 7);
+  const ins = (DATA.reservations || []).filter(r => r.status !== "취소" && r.ci === today);
+  const outs = (DATA.reservations || []).filter(r => r.status !== "취소" && r.co === today);
+  const cleanToday = todayCleanInfo();
+  const keyPart = s => String(s || "").replace(/\s+/g, "");
+  const items = [];
+
+  // 1) 오늘 청소 (청소 달력)
+  cleanToday.forEach(c => {
+    const outRes = outs.find(r => r.room === c.room);
+    const inRes = ins.find(r => r.room === c.room);
+    let title = `${c.room}호 오늘 청소 필요`;
+    if (outRes) title = `${c.room}호 오늘 퇴실·청소 필요`;
+    else if (c.parts.indexOf("입실") >= 0) title = `${c.room}호 청소 후 오늘 입실`;
+    const bits = [`청소 달력: ${c.val}`];
+    if (outRes) bits.push(`퇴실 ${outRes.guest} (${outRes.kind || "단기"}·${outRes.channel || "-"})`);
+    if (inRes) bits.push(`입실 ${inRes.guest}`);
+    items.push({ id: `ub_${today}_clean_${c.room}`, tag: "청소", badge: "b-red", title: title, meta: bits.join(" · ") });
+  });
+
+  // 2) 오늘 입실 · 오늘 퇴실
+  ins.forEach(r => {
+    items.push({
+      id: `ub_${today}_in_${keyPart(r.room)}_${keyPart(r.guest)}`, tag: "입실", badge: "b-green",
+      title: `${r.room}호 ${r.guest} 오늘 입실`,
+      meta: `${r.ci} ~ ${r.co || "장기"} · ${r.kind || "-"} · ${r.channel || "-"} · ${wonW(r.amount)}`
+    });
+  });
+  outs.forEach(r => {
+    items.push({
+      id: `ub_${today}_out_${keyPart(r.room)}_${keyPart(r.guest)}`, tag: "퇴실", badge: "b-amber",
+      title: `${r.room}호 ${r.guest} 오늘 퇴실`,
+      meta: `${r.ci} ~ ${r.co} · ${r.kind || "-"} · ${r.channel || "-"} · ${wonW(r.amount)}`
+    });
+  });
+
+  // 3) 월세: 현재월 미납·예정 + 7일 내 도래 예정
+  const rentDue = (DATA.rents || []).filter(r => {
+    const st = String(r.state || "");
+    if (st.indexOf("완료") >= 0 || st.indexOf("취소") >= 0) return false;
+    if (r.month === cm) return true;
+    return !!(r.dueDate && r.dueDate >= today && r.dueDate <= weekEnd);
+  }).sort((a, b) => String(a.dueDate || "9999").localeCompare(String(b.dueDate || "9999")));
+  rentDue.forEach(r => {
+    const st = String(r.state || "");
+    const overdue = !!(r.dueDate && r.dueDate < today);
+    const unpaid = st.indexOf("미납") >= 0 || overdue;
+    const lbl = unpaid ? "미납" : "예정";
+    const when = r.dueDate ? `${shortMD(r.dueDate)} ${lbl}` : "예정일 미정";
+    items.push({
+      id: `ub_${today}_rent_${keyPart(r.room)}_${r.month}_${r.dueDate || "na"}`,
+      tag: "월세", badge: unpaid ? "b-red" : "b-amber",
+      title: `${r.room}호 ${r.name} ${wonW(r.dueAmt)} (${when})`,
+      meta: `월세 관리 · ${r.month} · ${st || "-"}${overdue && st.indexOf("미납") < 0 ? " (예정일 지남)" : ""} · 입금 확인`
+    });
+  });
+
+  // 4) 7일 내 퇴실 — 바로 다음 날 예약이 없어 연장 확인이 필요한 건 (장기·단기)
+  const ext = (DATA.reservations || []).filter(r => {
+    if (r.status === "취소" || !r.co) return false;
+    if (!(r.co > today && r.co <= weekEnd)) return false;
+    const nextLimit = addDays(r.co, 1);
+    const booked = (DATA.reservations || []).some(x =>
+      x !== r && x.status !== "취소" && x.room === r.room && x.ci && x.ci >= r.co && x.ci <= nextLimit
+    );
+    return !booked;
+  }).sort((a, b) => a.co.localeCompare(b.co));
+  ext.forEach(r => {
+    const next = (DATA.reservations || []).filter(x =>
+      x !== r && x.status !== "취소" && x.room === r.room && x.ci && x.ci >= r.co
+    ).sort((a, b) => a.ci.localeCompare(b.ci))[0];
+    items.push({
+      id: `ub_${today}_ext_${keyPart(r.room)}_${keyPart(r.guest)}_${r.co}`, tag: "연장", badge: "b-blue",
+      title: `${r.room}호 ${r.guest} ${shortMD(r.co)} 퇴실 · 연장 확인`,
+      meta: `${r.kind || "-"} · ${r.channel || "-"} · ${r.ci} ~ ${r.co} · ${next ? `다음 예약 ${shortMD(next.ci)} ${next.guest}` : "다음 예약 없음"}`
+    });
+  });
+
+  // 5) 고정 참고: 전 소유주 미수 정산 (어반 인수 정산 시트에 미수로 남아 있는 동안)
+  const pu = DATA.priorUnpaid;
+  if (pu && pu.count > 0) {
+    const nm = (pu.names || []).join("·");
+    items.push({
+      id: `ub_${today}_prior_unpaid`, tag: "미수", badge: "b-gray",
+      title: `전 소유주 미수 정산 ${pu.count}건(${won(pu.amount)}원) 확인`,
+      meta: `어반 인수 정산 · ${nm ? nm + " " : ""}체크아웃 완료 · 전 원장 정산 확인`
+    });
+  }
+
+  // 6) 단기임대(동묘·야탑): 오늘 + 7일 내 입실·퇴실·청소
+  shortEventsInRange(today, weekEnd).forEach(ev => {
+    const isToday = ev.date === today;
+    const t = SR_TYPE[ev.type] || ["일정", "b-gray"];
+    const tag = ev.type === "in" ? "단기입실" : ev.type === "out" ? "단기퇴실" : "단기청소";
+    const badge = ev.type === "in" ? (isToday ? "b-green" : "b-blue") : t[1];
+    const when = isToday ? "오늘" : shortMD(ev.date);
+    const title = `${ev.branch} ${ev.guest} ${when} ${t[0]}`;
+    let meta;
+    if (ev.type === "clean") meta = `단기임대 예약원장 · 퇴실 ${ev.co || "-"} · ${ev.channel || "-"} · 청소일 ${ev.cleanDate}`;
+    else if (ev.type === "out") meta = `단기임대 예약원장 · ${ev.ci || "-"} ~ ${ev.co} · ${ev.channel || "-"} · ${wonW(ev.total)}${ev.cleanDate ? ` · 청소 ${shortMD(ev.cleanDate)}` : ""}`;
+    else meta = `단기임대 예약원장 · ${ev.ci} ~ ${ev.co || "-"} · ${ev.channel || "-"} · ${wonW(ev.total)}`;
+    items.push({ id: `ub_${today}_sr_${ev.type}_${keyPart(ev.branch)}_${keyPart(ev.guest)}_${ev.date}`, tag, badge, title, meta });
+  });
+  return items;
+}
+
+function renderToday() {
+  const k = DATA.kpis;
+  const today = DATA.today;
+  const cm = curMonth();
+  const ins = DATA.reservations.filter(r => r.status !== "취소" && r.ci === today);
+  const outs = DATA.reservations.filter(r => r.status !== "취소" && r.co === today);
+  const unpaid = DATA.rents.filter(r => r.month === cm && r.state !== "완료" && !r.state.includes("취소"));
+  const unpaidSum = unpaid.reduce((a, b) => a + (b.dueAmt || 0), 0);
+  const impliedDeduction = (k.estProfit || 0) - ((k.estSales || 0) - (k.estExpense || 0));
+  const cleanToday = todayCleanInfo();
+  const cleanByRoom = {};
+  cleanToday.forEach(c => { cleanByRoom[c.room] = c; });
+  const ccHasToday = !!(DATA.cleaningCalendar && (DATA.cleaningCalendar.dates || []).indexOf(today) >= 0);
+  const cleanCount = ccHasToday ? cleanToday.length : (k.cleanPending || 0);
+  const checks = buildTodayChecks();
+  const cleanOnly = cleanToday.filter(c => !ins.some(r => r.room === c.room) && !outs.some(r => r.room === c.room));
+  const srWeek = shortEventsInRange(today, addDays(today, 7));
+  const srToday = srWeek.filter(ev => ev.date === today);
+  const srTodayCount = t => srToday.filter(ev => ev.type === t).length;
+
+  return `
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">객실 가동률</div>
+        <div class="kpi-val mono">${k.usedRooms} / ${k.totalRooms} <span style="font-size:12px;color:var(--muted)">(${Math.round(k.usedRooms / k.totalRooms * 100)}%)</span></div>
+        <div class="kpi-sub">공실 ${k.vacantRooms}실</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">오늘 입·퇴실 / 청소</div>
+        <div class="kpi-val mono">입 ${ins.length} · 퇴 ${outs.length} · 청 ${cleanCount}</div>
+        <div class="kpi-sub">${ins.length ? "입실 " + ins.map(x => esc(x.room) + " " + esc(x.guest)).join(", ") : "오늘 입실 없음"}${cleanToday.length ? ` · 청소 ${esc(cleanToday.map(c => c.room + "호").join(", "))}` : ""}</div>
+        <div class="kpi-sub">단기(동묘·야탑) 7일 내 ${srWeek.length}건${srToday.length ? ` · 오늘 입 ${srTodayCount("in")}·퇴 ${srTodayCount("out")}·청 ${srTodayCount("clean")}` : " · 오늘 일정 없음"}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">${monthNum()}월 잠정 순수익</div>
+        <div class="kpi-val mono" style="color:var(--green)">+${wonW(k.estProfit)}</div>
+        <div class="kpi-sub">예정 매출 ${wonW(k.estSales)} · 지출 ${wonW(k.estExpense)}</div>
+        <div class="kpi-sub">수익률 ${k.estMargin}%${impliedDeduction ? ` · 청소비·위약금 차감 수입 +${wonW(impliedDeduction)} 포함` : ""}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">${monthNum()}월 미수/예정 월세</div>
+        <div class="kpi-val mono" style="color:var(--red)">${wonW(unpaidSum)}</div>
+        <div class="kpi-sub">${unpaid.length}건 (${esc(unpaid.map(x => x.name).join("·") || "-")})</div>
+      </div>
+    </div>
+    <div class="section">
+      <div class="sec-head"><h2 class="sec-title">오늘(${esc(today)}) 입·퇴실</h2>${cleanToday.length || srToday.length ? `<span class="sec-note">${cleanToday.length ? `오늘 청소 ${esc(cleanToday.map(c => c.room + "호").join("·"))}` : ""}${cleanToday.length && srToday.length ? " · " : ""}${srToday.length ? `단기 오늘 ${esc(srToday.map(ev => ev.branch + " " + ev.guest + " " + (SR_TYPE[ev.type] || ["일정"])[0]).join("·"))}` : ""}</span>` : ""}</div>
+      <div class="card row-list" id="today-io">
+        ${ins.map(r => `<div class="item-row"><div><b><span class="mono">${esc(r.room)}호</span> ${esc(r.guest)}</b><div class="sec-note">${esc(r.ci)} ~ ${esc(r.co || "장기")} · ${esc(r.channel)} · ${wonW(r.amount)}</div></div><div class="row-badges">${cleanByRoom[r.room] ? `<span class="badge b-red">오늘 청소</span>` : ""}<span class="badge b-green">오늘 입실</span></div></div>`).join("")}
+        ${outs.map(r => `<div class="item-row"><div><b><span class="mono">${esc(r.room)}호</span> ${esc(r.guest)}</b><div class="sec-note">${esc(r.ci)} ~ ${esc(r.co)} · ${esc(r.kind || "-")} · ${esc(r.channel || "-")} · ${wonW(r.amount)}</div></div><div class="row-badges">${cleanByRoom[r.room] ? `<span class="badge b-red">오늘 청소</span>` : ""}<span class="badge b-amber">오늘 퇴실</span></div></div>`).join("")}
+        ${cleanOnly.map(c => `<div class="item-row"><div><b><span class="mono">${esc(c.room)}호</span> 청소 필요</b><div class="sec-note">청소 달력: ${esc(c.val)}</div></div><span class="badge b-red">오늘 청소</span></div>`).join("")}
+        ${srWeek.length ? `<div class="item-row" style="border-bottom:0;padding-bottom:2px"><div><b style="font-size:13px">단기임대(동묘·야탑)</b><div class="sec-note">오늘부터 7일 내 입·퇴실·청소 ${srWeek.length}건</div></div><span class="badge b-gray">단기임대</span></div>${srWeek.map(ev => `<div class="item-row"><div><b><span class="mono">${shortMD(ev.date)}</span> ${esc(ev.branch)} ${esc(ev.guest)}</b><div class="sec-note">${ev.type === "clean" ? `퇴실 ${esc(ev.co || "-")} · ${esc(ev.channel || "-")} · 청소일 ${esc(ev.cleanDate)}` : `${esc(ev.ci || "-")} ~ ${esc(ev.co || "-")} · ${esc(ev.channel || "-")} · ${wonW(ev.total)}`}</div></div><div class="row-badges">${ev.date === today ? `<span class="badge b-blue">오늘</span>` : ""}<span class="badge ${(SR_TYPE[ev.type] || ["", "b-gray"])[1]}">${(SR_TYPE[ev.type] || ["일정"])[0]}</span></div></div>`).join("")}` : ""}
+        ${(!ins.length && !outs.length && !cleanToday.length && !srWeek.length) ? `<div class="sec-note">오늘 예정된 입·퇴실·청소가 없어요.</div>` : ""}
+      </div>
+    </div>
+    <div class="section">
+      <div class="sec-head"><h2 class="sec-title">운영 체크리스트</h2><span class="sec-note">시트 실시간 기준 · 탭하면 오늘만 체크</span></div>
+      <div class="card" id="chk-box">
+        ${checks.length ? checks.map(c => {
+          const done = localStorage.getItem(c.id) === "1";
+          return `<div class="chk-item ${done ? "done" : ""}" data-id="${esc(c.id)}"><div class="chk-box">${done ? "✓" : ""}</div><div style="flex:1;min-width:0"><div class="chk-title">${esc(c.title)}</div><div class="chk-meta">${esc(c.meta)}</div></div><span class="badge ${c.badge}">${esc(c.tag)}</span></div>`;
+        }).join("") : `<div class="sec-note">오늘 처리할 항목이 없어요.</div>`}
+      </div>
+    </div>`;
+}
+
+/* ── 예약 찾기 (달력 칸 → 예약원장) ── */
+function findRes(room, date, label) {
+  const cands = (DATA.reservations || []).filter(r =>
+    r.room === room && r.status !== "취소" && r.ci && r.ci <= date && (!r.co || date <= r.co)
+  );
+  if (!cands.length) return null;
+  if (label) {
+    const clean = String(label).split("~")[0].trim();
+    const byName = cands.find(r => clean === r.guest || clean.startsWith(r.guest) || r.guest.startsWith(clean));
+    if (byName) return byName;
+  }
+  cands.sort((a, b) => (a.ci < b.ci ? 1 : -1));
+  return cands[0];
+}
+
+/* ══════════ 달력 (예약/청소 공통 · 한눈에 20실 + 확대/축소) ══════════ */
+const CLEAN_KIND = { "청소": "clean", "예정": "sched", "청완": "cleandone", "입실": "in", "입완": "indone" };
+const cleanParts = v => String(v || "").split("/").map(s => s.trim()).filter(Boolean);
+function cleanBadgeHtml(part) {
+  const k = CLEAN_KIND[part];
+  return `<span class="cbadge ${k ? "cb-" + k : "cb-other"}">${esc(part)}</span>`;
+}
+function calMetrics(zoom) {
+  const z = (zoom == null ? calZoom : zoom) / 100;
+  return {
+    h: Math.max(20, Math.round(34 * z)),
+    hh: Math.max(18, Math.round(28 * z)),
+    w: Math.max(36, Math.round(68 * z)),
+    rw: Math.max(28, Math.round(46 * z)),
+    f: Math.max(8, Math.round(11.5 * z * 10) / 10),
+    hf: Math.max(8, Math.round(10.5 * z * 10) / 10),
+    bf: Math.max(7, Math.round(10 * z * 10) / 10)
+  };
+}
+function calVars(zoom) {
+  const m = calMetrics(zoom);
+  return `--cal-h:${m.h}px;--cal-hh:${m.hh}px;--cal-w:${m.w}px;--cal-rw:${m.rw}px;--cal-f:${m.f}px;--cal-hf:${m.hf}px;--cal-bf:${m.bf}px;`;
+}
+function calWindow(useClean) {
+  const C = DATA.calendar || { dates: [] };
+  const CC = DATA.cleaningCalendar || {};
+  const dates = useClean && CC.dates && CC.dates.length ? CC.dates : (C.dates || []);
+  const n = dates.length;
+  if (!n) return { dates, s: 0, win: [], empty: true };
+  const todayIdx = dates.indexOf(DATA.today);
+  const base = (todayIdx >= 0 ? todayIdx : 0) - 1;
+  const maxStart = Math.max(0, n - 14);
+  const s = Math.max(0, Math.min(maxStart, base + calStartOffset));
+  return { dates, s, win: dates.slice(s, s + 14), empty: false };
+}
+function calHeaderHtml(win, firstLabel) {
+  return `<th>${firstLabel || "호실"}</th>` + win.map(d => {
+    return `<th class="${d === DATA.today ? "today-col" : ""}"><span class="wd">${wdOf(d)}</span><span class="md mono">${d.slice(5).replace("-", "/")}</span></th>`;
+  }).join("");
+}
+function calWindowBar(win) {
+  const first = CAL_ZOOMS[0], last = CAL_ZOOMS[CAL_ZOOMS.length - 1];
+  return `
+    <div class="cal-ctls">
+      <div class="filters cal-nav">
+        <button class="chip" id="cal-prev">◀ 7일 전</button>
+        <button class="chip" id="cal-now">오늘 기준</button>
+        <button class="chip" id="cal-next">7일 후 ▶</button>
+        <span class="sec-note mono">${shortMD(win[0])} ~ ${shortMD(win[win.length - 1])}</span>
+      </div>
+      <div class="cal-tools">
+        <button type="button" class="chip ${calFit ? "active" : ""}" id="cal-fit" aria-pressed="${calFit}">한눈에(20실)</button>
+        <div class="zoom-box" role="group" aria-label="달력 확대·축소">
+          <button type="button" class="zbtn" id="cal-zoom-out" aria-label="축소" ${calZoom <= first ? "disabled" : ""}>−</button>
+          <span class="zval mono" id="cal-zoom-val">${calZoom}%</span>
+          <button type="button" class="zbtn" id="cal-zoom-in" aria-label="확대" ${calZoom >= last ? "disabled" : ""}>+</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderCalendar() {
+  const mode = calMode === "clean" ? "clean" : "res";
+  const toggle = `
+    <div class="cal-switch" role="tablist" aria-label="달력 전환">
+      <button type="button" role="tab" id="cal-mode-res" class="cal-sw-btn ${mode === "res" ? "active" : ""}" data-calmode="res" aria-selected="${mode === "res"}">예약 달력</button>
+      <button type="button" role="tab" id="cal-mode-clean" class="cal-sw-btn ${mode === "clean" ? "active" : ""}" data-calmode="clean" aria-selected="${mode === "clean"}">청소 달력</button>
+    </div>`;
+  return toggle + (mode === "clean" ? renderCleanCalendar() : renderResCalendar());
+}
+
+/* 에어비앤비 예약인지: channel에 '에어비앤비' 또는 'airbnb' 포함 */
+const isAirbnbRes = r => !!r && /에어비앤비|airbnb/i.test(String(r.channel || ""));
+
+function renderResCalendar() {
+  const C = DATA.calendar || { dates: [], rooms: [], runs: {}, status: {}, flags: {} };
+  const rooms = (C.rooms && C.rooms.length) ? C.rooms : (DATA.roomStatus.length ? DATA.roomStatus.map(r => r.room) : DEFAULT_ROOMS);
+  const w = calWindow(false);
+  if (w.empty) {
+    return `<div class="card"><div class="sec-note">달력 데이터를 불러오지 못했어요. 새로고침을 눌러 주세요.</div></div>`;
+  }
+  const { s, win } = w;
+  const header = calHeaderHtml(win);
+
+  const rows = rooms.map(rm => {
+    const runs = (C.runs && C.runs[rm]) || [];
+    const sts = (C.status && C.status[rm]) || [];
+    const flg = (C.flags && C.flags[rm]) || [];
+    const cells = win.map((d, k) => {
+      const j = s + k;
+      const run = runs.find(r => r.s <= j && j <= r.e);
+      const label = run ? (j === run.s ? run.f : (run.t || run.f)) : "";
+      const st = sts.find(r => r.s <= j && j <= r.e);
+      const isPaid = flg.indexOf(j) >= 0;
+      let res = null;
+      if (label || st) res = findRes(rm, d, label);
+      const air = isAirbnbRes(res);
+      const cls = [];
+      if (isPaid) cls.push("cal-paid");
+      else if (st) {
+        if (st.v === "정산완료") cls.push("cal-done");
+        else cls.push(air ? "cal-stay-airbnb" : "cal-stay");
+      }
+      if (d === DATA.today) cls.push("cal-today");
+      if (label) cls.push("has-lbl");
+      if (res) cls.push("tap");
+      const attrs = res ? ` data-res="${DATA.reservations.indexOf(res)}"` : "";
+      const title = label ? ` title="${esc(label)}${air ? " · 에어비앤비" : ""} (${esc(rm)}호 ${esc(d)})"` : "";
+      return `<td class="${cls.join(" ")}"${attrs}${title}>${label ? `<span class="cal-lbl">${esc(label)}</span>` : ""}</td>`;
+    }).join("");
+    return `<tr><td class="room">${esc(rm)}</td>${cells}</tr>`;
+  }).join("");
+
+  return `
+    ${calWindowBar(win)}
+    <div class="cal-legend">
+      <span class="lg"><i class="sw sw-stay"></i>장기·일반 투숙</span>
+      <span class="lg"><i class="sw sw-airbnb"></i>에어비앤비</span>
+      <span class="lg"><i class="sw sw-done"></i>정산완료</span>
+      <span class="lg lg-paid"><i class="sw sw-paid"></i>입금완료</span>
+      <span class="sec-note">· 오늘 칸은 파란 테두리</span>
+    </div>
+    <div class="cal-wrap ${calFit ? "cal-fit" : ""}" style="${calVars()}">
+      <table class="cal-tbl"><thead><tr>${header}</tr></thead><tbody>${rows}</tbody></table>
+    </div>
+    <div class="sec-note" style="margin-top:8px">칸을 탭하면 예약 상세와 방 이동·정산·청소·취소 요청이 열려요.</div>`;
+}
+
+function renderCleanCalendar() {
+  const CC = DATA.cleaningCalendar || { dates: [], rooms: [], grid: {} };
+  const C = DATA.calendar || {};
+  const rooms = (CC.rooms && CC.rooms.length) ? CC.rooms : ((C.rooms && C.rooms.length) ? C.rooms : DEFAULT_ROOMS);
+  const w = calWindow(true);
+  if (w.empty) {
+    return `<div class="card"><div class="sec-note">청소 달력 데이터를 불러오지 못했어요. 새로고침을 눌러 주세요.</div></div>`;
+  }
+  const { s, win } = w;
+  const header = calHeaderHtml(win);
+  const grid = CC.grid || {};
+  const rows = rooms.map(rm => {
+    const arr = grid[rm] || {};
+    const cells = win.map((d, k) => {
+      const j = s + k;
+      const val = String(arr[j] == null ? "" : arr[j]).trim();
+      const parts = cleanParts(val);
+      const cls = ["clean-cell"];
+      if (d === DATA.today) cls.push("cal-today");
+      if (parts.length) cls.push("has-val");
+      const badges = parts.length ? `<span class="cbadges">${parts.map(cleanBadgeHtml).join("")}</span>` : "";
+      const title = `${rm}호 ${d} · ${val || "표시 없음"}`;
+      return `<td class="${cls.join(" ")}" data-cl-room="${esc(rm)}" data-cl-date="${esc(d)}" data-cl-val="${esc(val)}" title="${esc(title)}">${badges}</td>`;
+    }).join("");
+    return `<tr><td class="room">${esc(rm)}</td>${cells}</tr>`;
+  }).join("");
+
+  return `
+    ${calWindowBar(win)}
+    <div class="cal-legend">
+      <span class="lg"><i class="csw cb-clean"></i>청소=필요</span>
+      <span class="lg"><i class="csw cb-sched"></i>예정=예정</span>
+      <span class="lg"><i class="csw cb-cleandone"></i>청완=완료</span>
+      <span class="lg"><i class="csw cb-in"></i>입실=입실예정</span>
+      <span class="lg"><i class="csw cb-indone"></i>입완=체크인완료</span>
+      <span class="sec-note">· 오늘 칸은 파란 테두리</span>
+    </div>
+    <div class="cal-wrap ${calFit ? "cal-fit" : ""}" style="${calVars()}">
+      <table class="cal-tbl clean-tbl"><thead><tr>${header}</tr></thead><tbody>${rows}</tbody></table>
+    </div>
+    <div class="sec-note" style="margin-top:8px">칸을 탭하면 그 호실·날짜 기준으로 청소 완료·입실 완료를 요청하거나 예약 컨트롤을 열 수 있어요. 두 상태가 겹치면(예: 청소/입실) 배지가 두 개로 보여요.</div>`;
+}
+
+/* ══════════ 단기 달력 (동묘·야탑 전용 탭 · 예약/청소 · 14일 윈도) ══════════ */
+function srCalDates() {
+  const C = DATA.calendar || {};
+  const CC = DATA.cleaningCalendar || {};
+  if (Array.isArray(C.dates) && C.dates.length) return C.dates;
+  if (Array.isArray(CC.dates) && CC.dates.length) return CC.dates;
+  return [];
+}
+function srCalIdx(dates, iso) {
+  if (!iso || !dates.length) return -1;
+  const t = Date.parse(iso + "T00:00:00Z"), t0 = Date.parse(dates[0] + "T00:00:00Z");
+  if (!isFinite(t) || !isFinite(t0)) return -1;
+  const i = Math.round((t - t0) / 86400000);
+  return (i >= 0 && i < dates.length && dates[i] === iso) ? i : -1;
+}
+function srCalWindow() {
+  const dates = srCalDates();
+  const n = dates.length;
+  if (!n) return { dates, s: 0, win: [], empty: true };
+  const todayIdx = dates.indexOf(DATA.today);
+  const base = (todayIdx >= 0 ? todayIdx : 0) - 1;
+  const maxStart = Math.max(0, n - 14);
+  const s = Math.max(0, Math.min(maxStart, base + srCalStartOffset));
+  return { dates, s, win: dates.slice(s, s + 14), empty: false };
+}
+/* 단기임대 달력 색: 지난 이용·정산완료는 회색, 입실 전은 파랑, 투숙 중은 노랑(#FDE047) */
+function shortCalClass(s) {
+  const today = DATA.today || "";
+  if (s.co && s.co <= today) return "cal-done";
+  if (s.ci && s.ci > today) return "cal-short-up";
+  return "cal-short";
+}
+/* 지점·날짜에 묵는 단기임대(밤 기준: ci <= d < co). 한 칸에 겹치면 입실일이 늦은 건을 고른다. */
+function shortBookingsOnNight(branch, dates, j) {
+  const d = dates[j];
+  return (DATA.shortRentals || []).map((s, i) => ({ s, i })).filter(({ s }) =>
+    s.status !== "취소" && !!s.ci && !!s.co && s.branch === branch && s.ci <= d && d < s.co
+  ).sort((a, b) => String(b.s.ci).localeCompare(String(a.s.ci)));
+}
+function srMD(iso) {
+  const p = String(iso || "").split("-");
+  return p.length === 3 ? `${Number(p[1])}/${Number(p[2])}` : shortMD(iso);
+}
+function shortCalLabel(s, d) {
+  return `${s.guest} ~${srMD(s.co)} ${won(s.total)}`;
+}
+function shortCalWindowBar(win) {
+  const first = CAL_ZOOMS[0], last = CAL_ZOOMS[CAL_ZOOMS.length - 1];
+  return `
+    <div class="cal-ctls">
+      <div class="filters cal-nav">
+        <button type="button" class="chip" id="srcal-prev">◀ 7일 전</button>
+        <button type="button" class="chip" id="srcal-now">오늘 기준</button>
+        <button type="button" class="chip" id="srcal-next">7일 후 ▶</button>
+        <span class="sec-note mono">${shortMD(win[0])} ~ ${shortMD(win[win.length - 1])}</span>
+      </div>
+      <div class="cal-tools">
+        <button type="button" class="chip ${srCalFit ? "active" : ""}" id="srcal-fit" aria-pressed="${srCalFit}">한눈에</button>
+        <div class="zoom-box" role="group" aria-label="단기 달력 확대·축소">
+          <button type="button" class="zbtn" id="srcal-zoom-out" aria-label="축소" ${srCalZoom <= first ? "disabled" : ""}>−</button>
+          <span class="zval mono" id="srcal-zoom-val">${srCalZoom}%</span>
+          <button type="button" class="zbtn" id="srcal-zoom-in" aria-label="확대" ${srCalZoom >= last ? "disabled" : ""}>+</button>
+        </div>
+        <button type="button" class="btn-link primary add-res-btn" data-add-res="동묘">+ 예약 추가</button>
+      </div>
+    </div>`;
+}
+function renderShortCalendar() {
+  const mode = srCalMode === "clean" ? "clean" : "res";
+  const toggle = `
+    <div class="cal-switch" role="tablist" aria-label="단기 달력 전환">
+      <button type="button" role="tab" id="srcal-mode-res" class="cal-sw-btn ${mode === "res" ? "active" : ""}" data-srcalmode="res" aria-selected="${mode === "res"}">예약 달력</button>
+      <button type="button" role="tab" id="srcal-mode-clean" class="cal-sw-btn ${mode === "clean" ? "active" : ""}" data-srcalmode="clean" aria-selected="${mode === "clean"}">청소 달력</button>
+    </div>`;
+  return `
+    <div class="sec-head"><h2 class="sec-title">단기 달력 · 동묘 · 야탑</h2><span class="sec-note">시트 「단기임대 예약원장」 기준</span></div>
+    ${toggle}${mode === "clean" ? renderShortCleanCalendar() : renderShortResCalendar()}`;
+}
+function renderShortResCalendar() {
+  const w = srCalWindow();
+  if (w.empty) {
+    return `<div class="card"><div class="sec-note">단기임대 달력 데이터를 불러오지 못했어요. 새로고침을 눌러 주세요.</div></div>`;
+  }
+  const { dates, s, win } = w;
+  const header = calHeaderHtml(win, "지점");
+  const rows = SHORT_BRANCHES.map(br => {
+    const seen = {};
+    const cells = win.map((d, k) => {
+      const j = s + k;
+      const pick = shortBookingsOnNight(br, dates, j)[0] || null;
+      const cls = [];
+      let label = "", attrs = "", title = "";
+      if (pick) {
+        const bk = pick.s;
+        cls.push(shortCalClass(bk), "tap");
+        attrs = ` data-sr="${pick.i}" data-sr-cell="${esc(br)}|${esc(d)}"`;
+        title = ` title="${esc(bk.guest)} · ${esc(bk.branch)} ${esc(bk.channel || "-")} · ${esc(bk.ci)}~${esc(bk.co)} · ${esc(wonW(bk.total))}"`;
+        // 라벨은 그 예약이 이 창에 처음 보이는 첫날 칸에만 (시트 단기 칸처럼 옆 빈칸으로 넘쳐 보이게)
+        if (!seen[pick.i]) { seen[pick.i] = true; label = shortCalLabel(bk, d); cls.push("has-lbl"); }
+      }
+      if (d === DATA.today) cls.push("cal-today");
+      return `<td class="${cls.join(" ")}" data-sr-date="${esc(d)}"${attrs}${title}>${label ? `<span class="cal-lbl">${esc(label)}</span>` : ""}</td>`;
+    }).join("");
+    return `<tr><td class="room">${esc(br)}</td>${cells}</tr>`;
+  }).join("");
+  return `
+    ${shortCalWindowBar(win)}
+    <div class="cal-legend">
+      <span class="lg"><i class="sw sw-short"></i>단기 투숙</span>
+      <span class="lg"><i class="sw sw-short-up"></i>입실 예정</span>
+      <span class="lg"><i class="sw sw-done"></i>이용 종료·정산완료</span>
+      <span class="sec-note">· 오늘 칸은 파란 테두리 · 첫날 칸에 이름 ~퇴실일 금액</span>
+    </div>
+    <div class="cal-wrap ${srCalFit ? "cal-fit" : ""}" style="${calVars(srCalZoom)}">
+      <table class="cal-tbl short-cal-tbl"><thead><tr>${header}</tr></thead><tbody>${rows}</tbody></table>
+    </div>
+    <div class="sec-note" style="margin-top:8px">칸을 탭하면 그 단기임대 상세(정산완료·청소 완료 요청·안내 문자)가 열려요.</div>`;
+}
+/* 지점·날짜별 청소 달력 배지: 퇴실 청소일=청소(지났으면 청완), 입실일=입실(지났으면 입완) */
+function shortCleanMap(branch, dates) {
+  const map = {};
+  const today = DATA.today || "";
+  (DATA.shortRentals || []).forEach(s => {
+    if (s.status === "취소" || s.branch !== branch) return;
+    if (s.cleanDate) {
+      const i = srCalIdx(dates, s.cleanDate);
+      if (i >= 0) (map[i] = map[i] || {}).clean = s.cleanDate < today ? "청완" : "청소";
+    }
+    if (s.ci) {
+      const i = srCalIdx(dates, s.ci);
+      if (i >= 0) (map[i] = map[i] || {}).in = s.ci < today ? "입완" : "입실";
+    }
+  });
+  const out = {};
+  Object.keys(map).forEach(k => {
+    const o = map[k];
+    const parts = [];
+    if (o.clean) parts.push(o.clean);
+    if (o.in) parts.push(o.in);
+    out[k] = parts;
+  });
+  return out;
+}
+function renderShortCleanCalendar() {
+  const w = srCalWindow();
+  if (w.empty) {
+    return `<div class="card"><div class="sec-note">단기임대 청소 달력 데이터를 불러오지 못했어요. 새로고침을 눌러 주세요.</div></div>`;
+  }
+  const { dates, s, win } = w;
+  const header = calHeaderHtml(win, "지점");
+  const rows = SHORT_BRANCHES.map(br => {
+    const map = shortCleanMap(br, dates);
+    const cells = win.map((d, k) => {
+      const j = s + k;
+      const parts = map[j] || [];
+      const val = parts.join("/");
+      const cls = ["clean-cell"];
+      if (d === DATA.today) cls.push("cal-today");
+      if (parts.length) cls.push("has-val");
+      const badges = parts.length ? `<span class="cbadges">${parts.map(cleanBadgeHtml).join("")}</span>` : "";
+      const title = `${br} ${d} · ${val || "표시 없음"}`;
+      return `<td class="${cls.join(" ")}" data-srcl-branch="${esc(br)}" data-srcl-date="${esc(d)}" data-srcl-val="${esc(val)}" title="${esc(title)}">${badges}</td>`;
+    }).join("");
+    return `<tr><td class="room">${esc(br)}</td>${cells}</tr>`;
+  }).join("");
+  return `
+    ${shortCalWindowBar(win)}
+    <div class="cal-legend">
+      <span class="lg"><i class="csw cb-clean"></i>청소=퇴실 청소일</span>
+      <span class="lg"><i class="csw cb-cleandone"></i>청완=지난 청소</span>
+      <span class="lg"><i class="csw cb-in"></i>입실=입실일</span>
+      <span class="lg"><i class="csw cb-indone"></i>입완=지난 입실</span>
+      <span class="sec-note">· 오늘 칸은 파란 테두리</span>
+    </div>
+    <div class="cal-wrap ${srCalFit ? "cal-fit" : ""}" style="${calVars(srCalZoom)}">
+      <table class="cal-tbl clean-tbl short-cal-tbl"><thead><tr>${header}</tr></thead><tbody>${rows}</tbody></table>
+    </div>
+    <div class="sec-note" style="margin-top:8px">칸을 탭하면 그 날짜의 단기임대 청소 완료 요청과 상세 모달이 열려요. 퇴실 청소일에는 청소, 입실일에는 입실 배지가 자동으로 붙고 같은 날 겹치면 두 개로 보여요.</div>`;
+}
+/* 단기 달력 청소 칸 → 청소 완료 요청(prompt:) + 단기임대 상세 */
+function openShortCleanModal(branch, date, val) {
+  const parts = cleanParts(val);
+  const wd = wdOf(date);
+  const rows = (DATA.shortRentals || []).map((s, i) => ({ s, i })).filter(({ s }) =>
+    s.status !== "취소" && s.branch === branch && (s.cleanDate === date || s.ci === date || s.co === date)
+  ).sort((a, b) => String(a.s.ci).localeCompare(String(b.s.ci)));
+  const badges = parts.length ? parts.map(cleanBadgeHtml).join("") : `<span class="badge b-gray">표시 없음</span>`;
+  const listHtml = rows.length ? rows.map(({ s, i }) => {
+    const tags = [];
+    if (s.ci === date) tags.push(`<span class="badge b-green">입실일</span>`);
+    if (s.co === date) tags.push(`<span class="badge b-amber">퇴실일</span>`);
+    if (s.cleanDate === date) tags.push(`<span class="badge b-red">청소일</span>`);
+    const cleanBtn = s.cleanDate === date ? `<a class="btn-link primary" href="prompt:${esc(srCleanPrompt(s))}">청소 완료 요청</a>` : "";
+    return `<div class="clean-res">
+      <div class="clean-res-info">
+        <b>${esc(s.guest)}</b> ${tags.join(" ")}
+        <div class="sec-note mono">${esc(s.ci || "-")} ~ ${esc(s.co || "-")} · ${esc(s.channel || "-")} · ${wonW(s.total)}</div>
+      </div>
+      ${cleanBtn}
+      <button type="button" class="btn-link" data-open-sr="${i}">상세 열기</button>
+      ${s.ci === date ? `<button type="button" class="btn-link" data-sr-msg="${i}">입실 안내 문자</button>` : ""}
+    </div>`;
+  }).join("") : `<div class="sec-note">이 날짜에 잡힌 단기임대 일정이 없어요.</div>`;
+  const root = document.getElementById("modal-root");
+  modalRes = null;
+  msgCtx = null;
+  root.innerHTML = `
+  <div class="modal-bg" id="sc-bg">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="단기임대 청소 셀 처리">
+      <div class="m-head">
+        <div>
+          <div class="m-title">${esc(branch)} <span class="mono m-room">${esc(date)} (${wd})</span></div>
+          <div class="sec-note">단기 달력 · 시트 「단기임대 예약원장」</div>
+        </div>
+        <button type="button" class="m-close" id="sc-close" aria-label="닫기">✕</button>
+      </div>
+      <div class="m-badges">${badges}</div>
+      <div class="m-sec">
+        <div class="m-sec-t">이 날짜 단기임대 일정</div>
+        ${listHtml}
+      </div>
+      <div class="sec-note m-foot">청소 완료 요청을 누르면 요청 문구가 채팅으로 전달돼요. 상세 열기로 단기임대 상세(정산·안내)를 볼 수 있어요.</div>
+    </div>
+  </div>`;
+  document.getElementById("sc-close").addEventListener("click", closeModal);
+  document.getElementById("sc-bg").addEventListener("click", e => { if (e.target.id === "sc-bg") closeModal(); });
+  root.querySelectorAll("[data-open-sr]").forEach(b => b.addEventListener("click", () => openShortModal(Number(b.dataset.openSr))));
+  root.querySelectorAll("[data-sr-msg]").forEach(b => b.addEventListener("click", () => {
+    const s = (DATA.shortRentals || [])[Number(b.dataset.srMsg)];
+    if (s) openMsgModal(srMsgCtx(s), "short");
+  }));
+}
+
+/* ══════════ 예약 추가 모달 (전화·계좌이체로 받은 예약 → 시트 등록 요청) ══════════ */
+const ADD_CHANNELS = ["월세이체(장기)", "직접계약", "에어비앤비", "삼삼엠투", "리브애니웨어", "자리톡"];
+function readAddResForm() {
+  const v = id => { const el = document.getElementById(id); return el ? String(el.value || "").trim() : ""; };
+  const chk = document.getElementById("ar-co-none");
+  const num = s => Number(String(s || "").replace(/[^\d]/g, "")) || 0;
+  return {
+    place: v("ar-place"), channel: v("ar-channel"), guest: v("ar-guest"), phone: v("ar-phone"),
+    ci: v("ar-ci"), co: v("ar-co"), coNone: !!(chk && chk.checked),
+    amount: num(v("ar-amount")), deposit: num(v("ar-deposit")), paid: v("ar-paid"), memo: v("ar-memo")
+  };
+}
+function composeAddResPrompt(st) {
+  const short = st.place === "동묘" || st.place === "야탑";
+  const parts = [
+    short ? "단기임대 예약원장에 추가할 예약" : "예약원장에 추가할 예약",
+    `지점: ${short ? st.place : "어반스테이 " + st.place + "호"}`,
+    `채널: ${st.channel || "-"}`,
+    `게스트: ${st.guest || "(미입력)"}`
+  ];
+  if (st.phone) parts.push(`연락처: ${st.phone}`);
+  parts.push(`입실: ${st.ci || "(미입력)"}`);
+  parts.push(`퇴실: ${st.coNone ? "미정(장기)" : (st.co || "(미입력)")}`);
+  parts.push(`${short ? "이용료" : "입실료"}: ${won(st.amount)}원`);
+  parts.push(`보증금: ${won(st.deposit)}원`);
+  parts.push(`입금: ${st.paid || "예정"}`);
+  if (st.memo) parts.push(`메모: ${st.memo.replace(/\s+/g, " ").trim()}`);
+  return parts.join(" · ");
+}
+function updateAddResLink() {
+  const link = document.getElementById("ar-submit");
+  if (!link) return;
+  const prev = document.getElementById("ar-preview");
+  const st = readAddResForm();
+  const text = composeAddResPrompt(st);
+  if (prev) prev.textContent = text;
+  const ready = !!st.guest && !!st.ci;
+  if (ready) {
+    link.classList.remove("is-off");
+    link.removeAttribute("aria-disabled");
+  } else {
+    link.classList.add("is-off");
+    link.setAttribute("aria-disabled", "true");
+  }
+}
+function openAddResModal(presetPlace) {
+  const rooms = (DATA.roomStatus && DATA.roomStatus.length ? DATA.roomStatus.map(x => x.room) : DEFAULT_ROOMS).filter(Boolean);
+  const roomList = Array.from(new Set(rooms.concat(DEFAULT_ROOMS)));
+  let defPlace = (presetPlace && (SHORT_BRANCHES.indexOf(presetPlace) >= 0 || roomList.indexOf(presetPlace) >= 0)) ? presetPlace : "";
+  if (!defPlace) {
+    const v = (DATA.roomStatus || []).find(r => String(r.status || "").indexOf("공실") >= 0);
+    defPlace = v ? v.room : roomList[0];
+  }
+  const root = document.getElementById("modal-root");
+  modalRes = null;
+  msgCtx = null;
+  root.innerHTML = `
+  <div class="modal-bg" id="ar-bg">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="예약 추가">
+      <div class="m-head">
+        <div>
+          <div class="m-title">예약 추가</div>
+          <div class="sec-note">전화·계좌이체로 받은 예약을 적으면 시트 예약원장에 바로 추가돼요.</div>
+        </div>
+        <button type="button" class="m-close" id="ar-x" aria-label="닫기">✕</button>
+      </div>
+      <div class="ar-grid">
+        <label class="ar-lb" for="ar-place">지점</label>
+        <select id="ar-place" class="sel ar-inp">
+          <optgroup label="단기임대">
+            ${SHORT_BRANCHES.map(p => `<option value="${p}" ${defPlace === p ? "selected" : ""}>${p}</option>`).join("")}
+          </optgroup>
+          <optgroup label="어반스테이(201~310호)">
+            ${roomList.map(r => `<option value="${esc(r)}" ${defPlace === r ? "selected" : ""}>${esc(r)}호 (어반스테이)</option>`).join("")}
+          </optgroup>
+        </select>
+        <label class="ar-lb" for="ar-channel">채널</label>
+        <select id="ar-channel" class="sel ar-inp">
+          ${ADD_CHANNELS.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}
+        </select>
+        <label class="ar-lb" for="ar-guest">게스트명</label>
+        <input class="ar-inp" id="ar-guest" type="text" placeholder="예: 홍길동" autocomplete="off" />
+        <label class="ar-lb" for="ar-phone">연락처</label>
+        <input class="ar-inp" id="ar-phone" type="tel" inputmode="tel" placeholder="010-0000-0000" autocomplete="off" />
+        <label class="ar-lb" for="ar-ci">입실일</label>
+        <input class="ar-inp" id="ar-ci" type="date" />
+        <label class="ar-lb" for="ar-co">퇴실일</label>
+        <div>
+          <input class="ar-inp" id="ar-co" type="date" />
+          <label class="ar-chk"><input type="checkbox" id="ar-co-none" /> 장기 · 퇴실일 미정</label>
+        </div>
+        <label class="ar-lb" for="ar-amount" id="ar-amt-lb">입실료</label>
+        <input class="ar-inp mono" id="ar-amount" type="text" inputmode="numeric" placeholder="예: 600,000" autocomplete="off" />
+        <label class="ar-lb" for="ar-deposit">보증금</label>
+        <input class="ar-inp mono" id="ar-deposit" type="text" inputmode="numeric" placeholder="예: 300,000" autocomplete="off" />
+        <label class="ar-lb" for="ar-paid">입금</label>
+        <select id="ar-paid" class="sel ar-inp">
+          <option value="예정">예정</option>
+          <option value="입금 완료">입금 완료</option>
+        </select>
+        <label class="ar-lb" for="ar-memo">메모</label>
+        <textarea class="ar-inp" id="ar-memo" rows="2" placeholder="예: 전화 예약, 12/28 입실 확정"></textarea>
+      </div>
+      <div class="m-actions" style="margin-top:12px">
+        <a class="btn-link primary is-off" id="ar-submit" aria-disabled="true">시트에 예약 추가</a>
+        <button type="button" class="btn-link" id="ar-close">닫기</button>
+      </div>
+      <div class="sec-note m-foot">게스트명과 입실일을 넣으면 버튼이 켜져요. 누르면 예약원장(동묘·야탑은 단기임대 예약원장)에 새 행이 추가되고 기존 수식 열은 건드리지 않아요.</div>
+      <div class="ar-preview" id="ar-preview"></div>
+    </div>
+  </div>`;
+  const $ = id => document.getElementById(id);
+  const syncCoNone = () => { $("ar-co").disabled = $("ar-co-none").checked; };
+  const syncPlace = () => {
+    const short = $("ar-place").value === "동묘" || $("ar-place").value === "야탑";
+    $("ar-amt-lb").textContent = short ? "이용료" : "입실료";
+    if (short && $("ar-channel").value === "월세이체(장기)") {
+      $("ar-channel").value = "직접계약";
+      $("ar-co-none").checked = false;
+      syncCoNone();
+    }
+  };
+  ["ar-guest", "ar-phone", "ar-ci", "ar-co", "ar-paid", "ar-memo", "ar-amount", "ar-deposit"].forEach(id => {
+    $(id).addEventListener("input", updateAddResLink);
+    $(id).addEventListener("change", updateAddResLink);
+  });
+  $("ar-place").addEventListener("change", () => { syncPlace(); updateAddResLink(); });
+  $("ar-channel").addEventListener("change", () => {
+    $("ar-co-none").checked = $("ar-channel").value === "월세이체(장기)";
+    syncCoNone();
+    updateAddResLink();
+  });
+  $("ar-co-none").addEventListener("change", () => { syncCoNone(); updateAddResLink(); });
+  ["ar-amount", "ar-deposit"].forEach(id => $(id).addEventListener("input", () => {
+    const el = $(id);
+    const digits = el.value.replace(/[^\d]/g, "");
+    el.value = digits ? Number(digits).toLocaleString("ko-KR") : "";
+  }));
+  $("ar-x").addEventListener("click", closeModal);
+  $("ar-close").addEventListener("click", closeModal);
+  $("ar-bg").addEventListener("click", e => { if (e.target.id === "ar-bg") closeModal(); });
+  syncPlace();
+  $("ar-co-none").checked = $("ar-channel").value === "월세이체(장기)";
+  syncCoNone();
+  updateAddResLink();
+  $("ar-submit").addEventListener("click", e => {
+    e.preventDefault();
+    if ($("ar-submit").classList.contains("is-off")) return;
+    submitAddReservation($("ar-submit"));
+  });
+}
+
+/* ══════════ 예약 목록 ══════════ */
+/* DATA.today 기준 화면 상태 배지: 취소(빨강) · 종료/정산완료(회색) · 입실 예정(파랑) · 투숙 중(초록).
+   시트 상태가 미래 예약에도 '투숙'으로 되어 있어도 화면 배지는 날짜 기준으로 정한다. */
+function resDisplayState(r) {
+  const today = DATA.today || "";
+  if (r.status === "취소") return { key: "cancel", label: "취소", cls: "b-red" };
+  if (r.status === "정산완료" || (r.co && r.co < today)) return { key: "past", label: "종료/정산완료", cls: "b-gray" };
+  if (r.ci && r.ci > today) return { key: "upcoming", label: "입실 예정", cls: "b-blue" };
+  return { key: "staying", label: "투숙 중", cls: "b-green" };
+}
+function isStayingRes(r) {
+  return r.status !== "취소" && !!r.ci && r.ci <= DATA.today && (!r.co || DATA.today <= r.co);
+}
+function isUpcomingRes(r) {
+  return r.status !== "취소" && !!r.ci && r.ci > DATA.today;
+}
+function resRoomCmp(a, b) {
+  return String(a.r.room).localeCompare(String(b.r.room), "ko", { numeric: true }) || a.i - b.i;
+}
+function renderReservations() {
+  const mode = resMode === "short" ? "short" : "urban";
+  const sw = `
+    <div class="seg-row">
+      <div class="seg seg-2" role="tablist" aria-label="예약 구분">
+        <button type="button" role="tab" class="${mode === "urban" ? "active" : ""}" data-resmode="urban" aria-selected="${mode === "urban"}">어반스테이</button>
+        <button type="button" role="tab" class="${mode === "short" ? "active" : ""}" data-resmode="short" aria-selected="${mode === "short"}">단기임대(동묘·야탑)</button>
+      </div>
+      <button type="button" class="btn-link primary add-res-btn" data-add-res="${mode === "short" ? "동묘" : ""}">+ 예약 추가</button>
+    </div>`;
+  return sw + (mode === "short" ? renderShortRentals() : renderUrbanReservations());
+}
+
+function renderUrbanReservations() {
+  const q = String(resQuery || "").trim().toLowerCase();
+  const matchesQuery = r => !q || [r.room, r.guest, r.channel, r.code, r.memo].join(" ").toLowerCase().includes(q);
+  const all = DATA.reservations.map((r, i) => ({ r, i })).filter(({ r }) => matchesQuery(r));
+  const staying = all.filter(({ r }) => isStayingRes(r));
+  const upcoming = all.filter(({ r }) => isUpcomingRes(r));
+  const cancel = all.filter(({ r }) => r.status === "취소");
+  const counts = { staying: staying.length, upcoming: upcoming.length, all: all.length, cancel: cancel.length };
+  let list;
+  if (resFilter === "staying") list = staying.slice().sort(resRoomCmp);
+  else if (resFilter === "upcoming") list = upcoming.slice().sort((a, b) => String(a.r.ci).localeCompare(String(b.r.ci)) || resRoomCmp(a, b));
+  else if (resFilter === "cancel") list = cancel.slice();
+  else list = all;
+  const chips = [
+    ["staying", `투숙 중(${counts.staying})`],
+    ["upcoming", `입실 예정(${counts.upcoming})`],
+    ["all", `전체(${counts.all})`],
+    ["cancel", `취소(${counts.cancel})`]
+  ];
+  const filterNote = resFilter === "staying" ? "오늘 머무는 중인 예약 · 호실 순"
+    : resFilter === "upcoming" ? "오늘 이후 입실 예약 · 입실일 빠른 순"
+    : resFilter === "cancel" ? "취소된 예약"
+    : "전체 예약(지난 투숙·취소 포함)";
+
+  return `
+    <div class="filters">
+      <input class="search-inp" id="res-q" placeholder="게스트·호실·예약코드 검색" value="${esc(resQuery)}" />
+      ${chips.map(([k, l]) => `<button class="chip ${resFilter === k ? "active" : ""}" data-rf="${k}">${l}</button>`).join("")}
+    </div>
+    <div class="sec-note" style="margin-bottom:8px">${filterNote} · 카드를 탭하면 방 이동·정산 완료·청소 완료·예약 취소·안내 보내기를 할 수 있어요.</div>
+    <div class="res-list">
+      ${list.slice(0, 80).map(({ r, i }) => {
+        const st = resDisplayState(r);
+        return `<button type="button" class="res-card" data-res="${i}">
+          <div class="res-top"><span class="res-guest">${esc(r.guest)}</span><span class="badge ${st.cls}">${esc(st.label)}</span></div>
+          <div class="res-meta mono"><b>${esc(r.room)}호</b> · ${esc(r.ci || "-")} ~ ${esc(r.co || "장기")} · ${esc(r.channel || "-")} · ${wonW(r.amount)}</div>
+        </button>`;
+      }).join("")}
+      ${!list.length ? `<div class="card"><div class="sec-note">조건에 맞는 예약이 없어요.</div></div>` : ""}
+    </div>`;
+}
+
+/* ══════════ 단기임대(동묘·야탑) ══════════ */
+/* 단기임대 예약원장은 '정산완료'가 이용 종료가 아니라 정산(입금) 완료를 뜻한다.
+   화면 상태는 어반 예약과 같이 날짜 기준으로 정한다: 취소 · 이용 종료(퇴실일 지남) · 입실 예정 · 투숙 중. */
+function srState(s) {
+  const today = DATA.today || "";
+  if (s.status === "취소") return { key: "cancel", label: "취소", cls: "b-red" };
+  if (!s.ci) return { key: "past", label: "기타", cls: "b-gray" };
+  if (s.co && s.co < today) return { key: "past", label: "이용 종료", cls: "b-gray" };
+  if (s.ci > today) return { key: "upcoming", label: "입실 예정", cls: "b-blue" };
+  return { key: "staying", label: "투숙 중", cls: "b-green" };
+}
+const srSettled = s => s.status === "정산완료";
+function srMsgCtx(s) {
+  return {
+    room: "", branch: s.branch, name: s.guest,
+    phone: s.phone || phoneFromText(s.memo),
+    amount: s.total, rent: s.total, deposit: 0,
+    ci: s.ci, co: s.co, dueDate: s.co,
+    payout: s.payout, fee: s.fee
+  };
+}
+function srSettlePrompt(s) {
+  const period = s.ci ? `${s.ci}~${s.co || "-"}` : "기간 미확인";
+  return `단기임대 예약원장에서 ${s.branch} ${s.guest}님(${period}, ${s.channel || "-"}) 정산완료로 처리해주세요. 정산금 ${won(s.payout)}원${s.settleDate ? ` (정산일 ${s.settleDate})` : " · 정산일 확인 필요"}.`;
+}
+function srCleanPrompt(s) {
+  const when = s.cleanDate ? `${s.cleanDate} 청소` : "청소";
+  return `단기임대 예약원장에서 ${s.branch} ${s.guest}님 ${when} 완료로 표시해주세요.${s.co ? ` (퇴실 ${s.co})` : ""}`;
+}
+/* 오늘 탭·체크리스트용: 기간 안의 단기임대 입실·퇴실·청소 일정 */
+function shortEventsInRange(fromIso, toIso) {
+  const out = [];
+  (DATA.shortRentals || []).forEach(s => {
+    if (s.status === "취소") return;
+    const base = { branch: s.branch, guest: s.guest, channel: s.channel, total: s.total, payout: s.payout, ci: s.ci, co: s.co, cleanDate: s.cleanDate, memo: s.memo };
+    if (s.ci && s.ci >= fromIso && s.ci <= toIso) out.push(Object.assign({ type: "in", date: s.ci }, base));
+    if (s.co && s.co >= fromIso && s.co <= toIso) out.push(Object.assign({ type: "out", date: s.co }, base));
+    if (s.cleanDate && s.cleanDate >= fromIso && s.cleanDate <= toIso) out.push(Object.assign({ type: "clean", date: s.cleanDate }, base));
+  });
+  const order = { in: 0, out: 1, clean: 2 };
+  out.sort((a, b) => String(a.date).localeCompare(String(b.date)) || (order[a.type] - order[b.type]) || String(a.branch).localeCompare(String(b.branch)) || String(a.guest).localeCompare(String(b.guest)));
+  return out;
+}
+const SR_TYPE = { in: ["입실", "b-green"], out: ["퇴실", "b-amber"], clean: ["청소", "b-red"] };
+
+function renderShortRentals() {
+  const q = String(srQuery || "").trim().toLowerCase();
+  const branchBase = (DATA.shortRentals || []).map((s, i) => ({ s, i }))
+    .filter(({ s }) => srBranch === "all" || s.branch === srBranch);
+  const searchBase = branchBase.filter(({ s }) => !q || [s.branch, s.channel, s.guest, s.status, s.memo].join(" ").toLowerCase().includes(q));
+  const staying = searchBase.filter(({ s }) => srState(s).key === "staying");
+  const upcoming = searchBase.filter(({ s }) => srState(s).key === "upcoming");
+  const counts = { staying: staying.length, upcoming: upcoming.length, all: searchBase.length };
+  const branchCounts = { all: (DATA.shortRentals || []).length, "동묘": 0, "야탑": 0 };
+  (DATA.shortRentals || []).forEach(s => { if (branchCounts[s.branch] != null) branchCounts[s.branch]++; });
+
+  let list;
+  if (srFilter === "staying") list = staying.slice().sort((a, b) => String(a.s.co || "9999").localeCompare(String(b.s.co || "9999")) || String(a.s.branch).localeCompare(String(b.s.branch)));
+  else if (srFilter === "upcoming") list = upcoming.slice().sort((a, b) => String(a.s.ci).localeCompare(String(b.s.ci)) || String(a.s.branch).localeCompare(String(b.s.branch)));
+  else list = searchBase.slice().sort((a, b) => String(b.s.ci || "0000").localeCompare(String(a.s.ci || "0000")) || a.i - b.i);
+
+  const stateChips = [["staying", `투숙 중(${counts.staying})`], ["upcoming", `입실 예정(${counts.upcoming})`], ["all", `전체(${counts.all})`]];
+  const branchChips = [["all", `전체(${branchCounts.all})`], ["동묘", `동묘(${branchCounts["동묘"]})`], ["야탑", `야탑(${branchCounts["야탑"]})`]];
+  const filterNote = srFilter === "staying" ? "지금 머무는 중인 단기임대 · 퇴실일 빠른 순"
+    : srFilter === "upcoming" ? "오늘 이후 입실 예약 · 입실일 빠른 순"
+    : "전체 단기임대(지난 이용·위약금 포함) · 최근 입실 순";
+
+  return `
+    <div class="filters">
+      <input class="search-inp" id="sr-q" placeholder="게스트·지점·채널·메모 검색" value="${esc(srQuery)}" />
+      ${stateChips.map(([k, l]) => `<button class="chip ${srFilter === k ? "active" : ""}" data-srf="${k}">${l}</button>`).join("")}
+    </div>
+    <div class="filters">
+      ${branchChips.map(([k, l]) => `<button class="chip ${srBranch === k ? "active" : ""}" data-srb="${esc(k)}">${l}</button>`).join("")}
+    </div>
+    <div class="sec-note" style="margin-bottom:8px">${filterNote} · 카드를 탭하면 정산완료·청소 완료 요청과 안내 문자/카톡을 바로 보낼 수 있어요.</div>
+    <div class="res-list">
+      ${list.slice(0, 80).map(({ s, i }) => {
+        const st = srState(s);
+        return `<button type="button" class="res-card" data-sr="${i}">
+          <div class="res-top">
+            <span class="res-guest"><span class="badge b-gray" style="margin-right:5px">${esc(s.branch)}</span>${esc(s.guest)}</span>
+            <span class="row-badges"><span class="badge ${st.cls}">${esc(st.label)}</span>${srSettled(s) ? `<span class="badge b-green">정산완료</span>` : `<span class="badge b-amber">정산 전</span>`}</span>
+          </div>
+          <div class="res-meta mono">${esc(s.channel || "-")} · ${esc(s.ci || "-")} ~ ${esc(s.co || "-")} · 총이용료 ${wonW(s.total)}</div>
+          <div class="res-meta mono">정산금 ${wonW(s.payout)}${s.settleDate ? ` (${esc(s.settleDate)})` : ""} · 청소 ${s.cleanDate ? esc(shortMD(s.cleanDate)) : "미정"}</div>
+        </button>`;
+      }).join("")}
+      ${!list.length ? `<div class="card"><div class="sec-note">조건에 맞는 단기임대 예약이 없어요.</div></div>` : ""}
+    </div>`;
+}
+
+function openShortModal(idx) {
+  const s = (DATA.shortRentals || [])[idx];
+  if (!s) return;
+  modalRes = null;
+  msgCtx = null;
+  const st = srState(s);
+  const phone = s.phone || phoneFromText(s.memo);
+  const settled = srSettled(s);
+  const root = document.getElementById("modal-root");
+  root.innerHTML = `
+  <div class="modal-bg" id="sr-bg">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="단기임대 상세">
+      <div class="m-head">
+        <div>
+          <div class="m-title">${esc(s.guest)} <span class="m-room">${esc(s.branch)} · ${esc(s.channel || "-")}</span></div>
+          <div class="sec-note mono">${esc(s.ci || "-")} ~ ${esc(s.co || "-")}${s.nights ? ` · ${s.nights}일` : ""}</div>
+        </div>
+        <button type="button" class="m-close" id="sr-close" aria-label="닫기">✕</button>
+      </div>
+      <div class="m-badges">
+        <span class="badge ${st.cls}">${esc(st.label)}</span>
+        <span class="badge ${settled ? "b-green" : "b-amber"}">${settled ? "정산완료" : "정산 전"}</span>
+        <span class="badge b-blue mono">총이용료 ${wonW(s.total)}</span>
+      </div>
+      <div class="m-grid">
+        <div class="m-k">지점</div><div>${esc(s.branch)}</div>
+        <div class="m-k">채널</div><div>${esc(s.channel || "-")}</div>
+        <div class="m-k">입실</div><div class="mono">${esc(s.ci || "-")}</div>
+        <div class="m-k">퇴실</div><div class="mono">${esc(s.co || "-")}</div>
+        <div class="m-k">총 이용료</div><div class="mono">${wonW(s.total)}</div>
+        <div class="m-k">수수료</div><div class="mono">${wonW(s.fee)}</div>
+        <div class="m-k">정산금</div><div class="mono"><b>${wonW(s.payout)}</b></div>
+        <div class="m-k">정산일·상태</div><div class="mono">${esc(s.settleDate || "미정")} · ${esc(s.status || "-")}</div>
+        <div class="m-k">청소일</div><div class="mono">${esc(s.cleanDate || "미정")}</div>
+        <div class="m-k">연락처</div><div class="mono">${phone ? esc(phone) : `<span class="amber-text">없음</span>`}</div>
+        <div class="m-k">메모</div><div class="m-memo">${esc(s.memo || "-")}</div>
+      </div>
+      <div class="m-sec">
+        <div class="m-sec-t">단기임대 처리 · 안내</div>
+        <div class="m-actions">
+          <a class="btn-link primary" id="sr-settle">정산완료 요청</a>
+          <a class="btn-link" id="sr-clean">청소 완료 요청</a>
+          <button type="button" class="btn-link" id="sr-msg">안내 문자/카톡</button>
+        </div>
+      </div>
+      <div class="sec-note m-foot">단기임대 예약원장 기준이에요. 버튼을 누르면 요청 문구가 채팅으로 전달돼요.</div>
+    </div>
+  </div>`;
+  document.getElementById("sr-close").addEventListener("click", closeModal);
+  document.getElementById("sr-bg").addEventListener("click", e => { if (e.target.id === "sr-bg") closeModal(); });
+  document.getElementById("sr-settle").setAttribute("href", `prompt:${esc(srSettlePrompt(s))}`);
+  document.getElementById("sr-clean").setAttribute("href", `prompt:${esc(srCleanPrompt(s))}`);
+  document.getElementById("sr-msg").addEventListener("click", () => openMsgModal(srMsgCtx(s), "short"));
+}
+
+/* ══════════ 호실 탭 (타일 | 표 · 5종 정렬 · 인쇄) ══════════ */
+function cleanGridInfo(room) {
+  const CC = DATA.cleaningCalendar || {};
+  const dates = CC.dates || [];
+  const ti = dates.indexOf(DATA.today);
+  const g = (CC.grid && CC.grid[room]) || {};
+  const todayVal = ti >= 0 ? String(g[ti] == null ? "" : g[ti]).trim() : "";
+  let next = null;
+  if (ti >= 0) {
+    for (let k = 0; k < 21; k++) {
+      const v = String(g[ti + k] == null ? "" : g[ti + k]).trim();
+      if (v) { next = { date: dates[ti + k], val: v, offset: k }; break; }
+    }
+  }
+  return { todayVal: todayVal, next: next };
+}
+function roomCards() {
+  const today = DATA.today;
+  const rsList = DATA.roomStatus || [];
+  const rooms = rsList.length ? rsList.map(x => x.room) : DEFAULT_ROOMS;
+  const roomList = Array.from(new Set(rooms.concat(DEFAULT_ROOMS))).filter(Boolean);
+  const resList = DATA.reservations || [];
+  const rsByRoom = {};
+  rsList.forEach(x => { rsByRoom[x.room] = x; });
+
+  const out = roomList.map(room => {
+    const activeCands = resList.map((r, i) => ({ r, i })).filter(({ r }) =>
+      r.room === room && r.status !== "취소" && r.ci && r.ci <= today && (!r.co || today < r.co));
+    activeCands.sort((a, b) => (a.r.ci < b.r.ci ? 1 : -1) || a.i - b.i);
+    const activePick = activeCands.length ? activeCands[0] : null;
+    const active = activePick ? activePick.r : null;
+    const upcoming = resList.map((r, i) => ({ r, i })).filter(({ r }) =>
+      r.room === room && r.status !== "취소" && r.ci && r.ci > today
+    ).sort((a, b) => String(a.r.ci).localeCompare(String(b.r.ci)) || a.i - b.i);
+    const nextPick = upcoming.length ? upcoming[0] : null;
+    const rs = rsByRoom[room] || {};
+    let state, stateCls;
+    if (active) {
+      if (active.kind === "장기") { state = "장기"; stateCls = "b-green"; }
+      else if (isAirbnbRes(active)) { state = "에어비앤비"; stateCls = "b-amber"; }
+      else { state = "단기"; stateCls = "b-blue"; }
+    } else { state = "공실"; stateCls = "b-gray"; }
+    const price = Number(rs.price) || 0;
+    const monthly = active ? (Number(active.amount) || 0) : price;
+    const dep = active ? depositOf(room, active.guest) : 0;
+    const rentRow = active ? rentRowFor(room, active.guest) : null;
+    let payDay = 0;
+    if (rentRow && rentRow.dueDate) payDay = Number(String(rentRow.dueDate).slice(8, 10)) || 0;
+    if (!payDay && active) {
+      const m = String(active.memo || "").match(/납부일\s*(\d{1,2})\s*일/);
+      if (m) payDay = Number(m[1]) || 0;
+    }
+    const clean = cleanGridInfo(room);
+    let cleanLabel = "", cleanCls = "";
+    if (clean.todayVal) {
+      cleanLabel = "오늘 " + clean.todayVal;
+      const first = cleanParts(clean.todayVal)[0] || "";
+      const k = CLEAN_KIND[first] || "";
+      cleanCls = k ? "cb-" + k : "cb-other";
+    } else if (active && active.cleanStatus) {
+      cleanLabel = "청소 " + active.cleanStatus;
+      cleanCls = active.cleanStatus === "완료" ? "cb-cleandone" : "cb-sched";
+    } else if (clean.next && clean.next.offset <= 7) {
+      cleanLabel = shortMD(clean.next.date) + " " + clean.next.val;
+      cleanCls = "cb-other";
+    }
+    return {
+      room: room, active: active, activeIdx: activePick ? activePick.i : -1,
+      next: nextPick, nextIdx: nextPick ? nextPick.i : -1,
+      state: state, stateCls: stateCls, price: price, monthly: monthly, dep: dep,
+      payDay: payDay, clean: clean, cleanLabel: cleanLabel, cleanCls: cleanCls,
+      vacantDays: rs.vacantDays || "", rsStatus: rs.status || ""
+    };
+  });
+  out.sort(roomSortCompare);
+  return out;
+}
+function roomSortCompare(a, b) {
+  const ra = String(a.room), rb = String(b.room);
+  if (roomSort === "payday") {
+    const pa = a.payDay || 999, pb = b.payDay || 999;
+    if (pa !== pb) return pa - pb;
+    return ra.localeCompare(rb);
+  }
+  if (roomSort === "end") {
+    const ea = a.active ? (a.active.co || "9999-12-31") : (a.next ? a.next.r.ci : "9999-12-31");
+    const eb = b.active ? (b.active.co || "9999-12-31") : (b.next ? b.next.r.ci : "9999-12-31");
+    if (ea !== eb) return ea.localeCompare(eb);
+    return ra.localeCompare(rb);
+  }
+  if (roomSort === "vacant") {
+    const va = a.active ? 1 : 0, vb = b.active ? 1 : 0;
+    if (va !== vb) return va - vb;
+    return ra.localeCompare(rb);
+  }
+  if (roomSort === "rent") {
+    const ma = a.active ? a.monthly : 0, mb = b.active ? b.monthly : 0;
+    if (ma !== mb) return mb - ma;
+    return ra.localeCompare(rb);
+  }
+  return ra.localeCompare(rb);
+}
+function roomTableHtml(cards, interactive) {
+  return `<table class="rtable">
+    <thead><tr><th>호실</th><th>상태</th><th>입실자</th><th>기간</th><th>월세</th><th>납부일</th><th>보증금</th><th>다음 예약</th><th>청소</th></tr></thead>
+    <tbody>
+      ${cards.map(c => {
+        const a = c.active, n = c.next;
+        const attr = interactive ? ` data-room-open="${esc(c.room)}"` : "";
+        const period = a ? `${esc(a.ci || "-")} ~ ${esc(a.co || "계속")}` : (c.vacantDays && Number(c.vacantDays) > 0 ? `공실 ${esc(c.vacantDays)}일` : "-");
+        return `<tr class="rt-row ${a ? "" : "rt-vacant"}"${attr}>
+          <td class="mono"><b>${esc(c.room)}</b></td>
+          <td><span class="badge ${c.stateCls}">${esc(c.state)}</span></td>
+          <td>${a ? esc(a.guest) : "-"}</td>
+          <td class="mono">${period}</td>
+          <td class="mono">${a ? wonW(c.monthly) : `정가 ${wonW(c.price)}`}</td>
+          <td class="mono">${a && c.payDay ? c.payDay + "일" : "-"}</td>
+          <td class="mono">${a ? wonW(c.dep) : "-"}</td>
+          <td>${n ? `📅 ${esc(n.r.guest)} · ${shortMD(n.r.ci)}` : "-"}</td>
+          <td>${c.cleanLabel ? `<span class="cbadge ${c.cleanCls}">${esc(c.cleanLabel)}</span>` : "-"}</td>
+        </tr>`;
+      }).join("")}
+    </tbody>
+  </table>`;
+}
+function renderRooms() {
+  const cards = roomCards();
+  const occupied = cards.filter(c => c.active).length;
+  const vacant = cards.length - occupied;
+  const sortOpts = [["room", "방번호순"], ["payday", "납부일순"], ["end", "만기일순"], ["vacant", "공실 먼저"], ["rent", "월세 높은순"]];
+  const tools = `
+    <div class="room-tools no-print">
+      <div class="seg seg-2 room-view-seg" role="tablist" aria-label="호실 보기" style="width:132px">
+        <button type="button" role="tab" class="${roomView === "tile" ? "active" : ""}" data-roomview="tile" aria-selected="${roomView === "tile"}">타일</button>
+        <button type="button" role="tab" class="${roomView === "table" ? "active" : ""}" data-roomview="table" aria-selected="${roomView === "table"}">표</button>
+      </div>
+      <select id="room-sort" class="sel room-sort-sel" aria-label="호실 정렬">
+        ${sortOpts.map(([v, l]) => `<option value="${v}" ${roomSort === v ? "selected" : ""}>${l}</option>`).join("")}
+      </select>
+      <button type="button" class="btn-sm" id="room-print" style="min-height:44px">🖨 인쇄</button>
+      <button type="button" class="btn-link primary add-res-btn" data-add-res="">+ 예약 추가</button>
+    </div>`;
+  const tiles = cards.map(c => {
+    const a = c.active, n = c.next;
+    const per = a ? `${esc(a.ci || "-")} ~ ${esc(a.co || "계속")}` : (c.vacantDays && Number(c.vacantDays) > 0 ? `공실 ${esc(c.vacantDays)}일` : "일정 없음");
+    const amtText = a ? `${a.kind === "장기" ? "월세" : "이용료"} ${wonW(c.monthly)}` : `정가 ${wonW(c.price)}`;
+    return `<button type="button" class="room-tile ${a ? "" : "vacant"}" data-room-open="${esc(c.room)}" aria-label="${esc(c.room)}호 관리 열기">
+      <div class="room-top"><span class="room-no mono">${esc(c.room)}호</span><span class="badge ${c.stateCls}">${esc(c.state)}</span></div>
+      <div class="room-tenant">${a ? esc(a.guest) : "공실"}</div>
+      <div class="room-meta mono">${a ? per : esc(per)}</div>
+      <div class="room-meta mono">${amtText}${a ? ` · 보증금 ${wonW(c.dep)}` : ""}</div>
+      ${n ? `<div class="room-next">📅 다음: ${esc(n.r.guest)} · ${shortMD(n.r.ci)}</div>` : ""}
+      ${c.cleanLabel ? `<div class="room-clean-line"><span class="cbadge ${c.cleanCls}">${esc(c.cleanLabel)}</span></div>` : ""}
+    </button>`;
+  }).join("");
+  const screenHtml = roomView === "table"
+    ? `<div class="card table-wrap">${roomTableHtml(cards, true)}</div>`
+    : `<div class="room-grid">${tiles}</div>`;
+  return `
+    <div class="room-screen">
+      <div class="sec-head">
+        <h2 class="sec-title">호실 현황</h2>
+        <span class="sec-note">${cards.length}실 · 사용 ${occupied} · 공실 ${vacant}</span>
+      </div>
+      ${tools}
+      <div class="sec-note no-print" style="margin-bottom:8px">호실을 누르면 예약 컨트롤·안내 보내기가 열려요.</div>
+      ${screenHtml}
+    </div>
+    <div class="print-only" id="print-area">
+      <div class="print-head">
+        <h1>${esc(getMsgSettings().name || "어반스테이 안양점")} 호실 현황</h1>
+        <div>${esc(DATA.today)} 기준 · ${cards.length}실 (사용 ${occupied} · 공실 ${vacant})</div>
+      </div>
+      ${roomTableHtml(cards, false)}
+    </div>`;
+}
+
+/* ══════════ 월세 탭 (전체 | 납입 완료 | 미입금 · 이번 달/다음 달/전체) ══════════ */
+function promptRentDone(r) {
+  return `어반스테이 시트 월세 관리에서 ${r.room}호 ${r.name}님 ${r.month} 월세 ${won(r.dueAmt)}원 입금 완료로 처리해주세요. (예정일 ${r.dueDate || "미정"})`;
+}
+function renderRent() {
+  const cm = curMonth();
+  const nm = nextMonthOf(cm);
+  const monthIn = r => rentMonth === "all" ? true : (rentMonth === "cur" ? r.month === cm : r.month === nm);
+  const monthRowsAll = (DATA.rents || []).filter(monthIn);
+  const activeRows = monthRowsAll.filter(r => !isCancelRent(r));
+  const paidRows = activeRows.filter(isPaidRent);
+  const unpaidRows = activeRows.filter(isUnpaidRent);
+  const sumOf = arr => arr.reduce((a, b) => a + (Number(b.dueAmt) || 0), 0);
+  const billed = sumOf(activeRows), paidSum = sumOf(paidRows), unpaidSum = sumOf(unpaidRows);
+  let rows = rentPay === "paid" ? paidRows : rentPay === "unpaid" ? unpaidRows : activeRows;
+  rows = rows.slice().sort((a, b) => String(a.month).localeCompare(String(b.month)) || String(a.dueDate || "9999").localeCompare(String(b.dueDate || "9999")) || String(a.room).localeCompare(String(b.room)));
+  const monthLabel = rentMonth === "cur" ? `이번 달(${Number(cm.slice(5))}월)` : rentMonth === "next" ? `다음 달(${Number(nm.slice(5))}월)` : "전체 기간";
+
+  return `
+    <div class="seg seg-3" role="tablist" aria-label="월세 납입 필터">
+      <button type="button" role="tab" class="${rentPay === "all" ? "active" : ""}" data-rentpay="all" aria-selected="${rentPay === "all"}">전체<span class="seg-n">${activeRows.length}</span></button>
+      <button type="button" role="tab" class="${rentPay === "paid" ? "active" : ""}" data-rentpay="paid" aria-selected="${rentPay === "paid"}">납입 완료<span class="seg-n">${paidRows.length}</span></button>
+      <button type="button" role="tab" class="${rentPay === "unpaid" ? "active" : ""}" data-rentpay="unpaid" aria-selected="${rentPay === "unpaid"}">미입금<span class="seg-n">${unpaidRows.length}</span></button>
+    </div>
+    <div class="filters">
+      <button class="chip ${rentMonth === "cur" ? "active" : ""}" data-rentmonth="cur">이번 달(${Number(cm.slice(5))}월)</button>
+      <button class="chip ${rentMonth === "next" ? "active" : ""}" data-rentmonth="next">다음 달(${Number(nm.slice(5))}월)</button>
+      <button class="chip ${rentMonth === "all" ? "active" : ""}" data-rentmonth="all">전체</button>
+    </div>
+    <div class="kpi-grid cols-3">
+      <div class="kpi"><div class="kpi-label">${monthLabel} 청구 합계</div><div class="kpi-val mono">${wonW(billed)}</div><div class="kpi-sub">${activeRows.length}건</div></div>
+      <div class="kpi"><div class="kpi-label">납입 완료</div><div class="kpi-val mono" style="color:var(--green)">${wonW(paidSum)}</div><div class="kpi-sub">${paidRows.length}건</div></div>
+      <div class="kpi"><div class="kpi-label">미입금</div><div class="kpi-val mono" style="color:var(--red)">${wonW(unpaidSum)}</div><div class="kpi-sub">${unpaidRows.length}건</div></div>
+    </div>
+    <div class="res-list">
+      ${rows.length ? rows.map(r => {
+        const paid = isPaidRent(r);
+        const overdue = !paid && r.dueDate && r.dueDate < DATA.today;
+        const badgeCls = paid ? "b-green" : (overdue ? "b-red" : "b-amber");
+        const badgeLbl = paid ? "납입 완료" : (overdue ? "미입금(지남)" : "미입금·예정");
+        return `<div class="rent-card">
+          <div class="res-top">
+            <span class="res-guest"><span class="mono">${esc(r.room)}호</span> ${esc(r.name)}</span>
+            <span class="badge ${badgeCls}">${badgeLbl}</span>
+          </div>
+          <div class="res-meta mono"><b>${esc(r.month)}</b> · 예정일 ${esc(r.dueDate || "-")} · <b>${wonW(r.dueAmt)}</b> <span class="sec-note">· ${esc(r.state || "-")}</span></div>
+          ${!paid ? `<div class="m-actions rent-actions">
+            <a class="btn-link primary" href="prompt:${esc(promptRentDone(r))}">입금 완료 요청</a>
+            <button type="button" class="btn-link" data-msg-open="1" data-msg-tpl="rent" data-msg-room="${esc(r.room)}" data-msg-name="${esc(r.name)}" data-msg-amount="${Number(r.dueAmt) || 0}" data-msg-date="${esc(r.dueDate || "")}">납부 안내 문자</button>
+          </div>` : ``}
+        </div>`;
+      }).join("") : `<div class="card"><div class="sec-note">조건에 맞는 월세가 없어요.</div></div>`}
+    </div>
+    <div class="sec-note" style="margin-top:8px">월세 관리는 「월세 관리」 시트 기준이에요. 미입금·예정 항목에서 입금 완료를 요청하거나 납부 안내 문자를 바로 보낼 수 있어요.</div>`;
+}
+
+/* ══════════ 보증금 탭 ══════════ */
+function depStatusLabel(d) {
+  const st = depStatus(d);
+  if (st === "held") return "보관 중";
+  if (st === "unpaid") return "미수령";
+  return "정산완료";
+}
+function renderDeposit() {
+  const rowsAll = (DATA.deposits || []).map(d => Object.assign({}, d, { _st: depStatus(d) }));
+  const held = rowsAll.filter(d => d._st === "held");
+  const unpaid = rowsAll.filter(d => d._st === "unpaid");
+  const returned = rowsAll.filter(d => d._st === "returned");
+  const sum = (arr, k) => arr.reduce((a, b) => a + (Number(b[k]) || 0), 0);
+  const heldSum = sum(held, "bal");
+  const expectSum = sum(held, "expect");
+  const plannedCut = held.reduce((a, b) => a + Math.max(0, (Number(b.bal) || 0) - (Number(b.expect) || 0)), 0);
+  const doneCut = sum(returned, "deduct");
+  const cutSum = plannedCut + doneCut;
+  const penalty = returned.reduce((a, b) => a + (/위약금/.test(String(b.reason || "")) ? (Number(b.deduct) || 0) : 0), 0);
+  const counts = { all: rowsAll.length, held: held.length, unpaid: unpaid.length, returned: returned.length };
+  const filters = [["all", "전체"], ["held", "보관 중"], ["unpaid", "미수령"], ["returned", "반환·차감"]];
+  const rows = depositFilter === "held" ? held : depositFilter === "unpaid" ? unpaid : depositFilter === "returned" ? returned : rowsAll;
+
+  const cardsHtml = rows.length ? rows.map(d => {
+    const st = d._st;
+    const badgeCls = st === "held" ? "b-blue" : (st === "unpaid" ? "b-red" : "b-gray");
+    const promptTxt = st === "held"
+      ? `어반스테이 시트 보증금 관리에서 ${d.room}호 ${d.name}님 보증금 ${won(d.bal)}원 반환·정산 처리해주세요. (예상 반환 ${won(d.expect)}원${d.cleanFee ? `, 청소비 기준 ${won(d.cleanFee)}원` : ""})`
+      : st === "unpaid"
+        ? `어반스테이 시트 보증금 관리에서 ${d.room}호 ${d.name}님 보증금 수령 확인·정산해주세요.`
+        : `어반스테이 시트 보증금 관리에서 ${d.room}호 ${d.name}님 보증금 정산(반환 ${won(d.retAmt)}원, 차감 ${won(d.deduct)}원) 확인해주세요.`;
+    const btnLbl = st === "held" ? "정산·반환 요청" : (st === "unpaid" ? "수령 확인 요청" : "정산 확인 요청");
+    const res = (DATA.reservations || []).find(r => r.room === d.room && r.guest === d.name && r.status !== "취소");
+    const co = st === "held" && res ? (res.co || "") : "";
+    return `<div class="dep-card">
+      <div class="res-top">
+        <span class="res-guest"><span class="mono">${esc(d.room)}호</span> ${esc(d.name)}</span>
+        <span class="badge ${badgeCls}">${esc(depStatusLabel(d))}</span>
+      </div>
+      <div class="dep-amt mono">보관 잔액 ${wonW(d.bal)} <span class="sec-note">· 예상 반환 ${wonW(st === "held" ? d.expect : 0)}</span></div>
+      <div class="sec-note mono">인수 ${wonW(d.init)} · 신규 ${wonW(d.new)}${d.deduct ? ` · 차감 ${wonW(d.deduct)}` : ""}${d.retDate ? ` · 반환일 ${esc(d.retDate)} (${wonW(d.retAmt)})` : ""}${d.cleanFee ? ` · 청소비 기준 ${wonW(d.cleanFee)}` : ""}</div>
+      ${d.reason ? `<div class="sec-note dep-reason">${esc(d.reason)}</div>` : ""}
+      <div class="m-actions dep-actions">
+        <a class="btn-link ${st === "held" ? "primary" : ""}" href="prompt:${esc(promptTxt)}">${btnLbl}</a>
+        ${st === "held" ? `<button type="button" class="btn-link" data-msg-open="1" data-msg-tpl="moveout" data-msg-room="${esc(d.room)}" data-msg-name="${esc(d.name)}" data-msg-deposit="${Number(d.bal) || 0}" data-msg-date="${esc(co)}" data-msg-co="${esc(co)}">퇴실·반환 안내</button>` : ""}
+      </div>
+    </div>`;
+  }).join("") : `<div class="card"><div class="sec-note">해당하는 보증금이 없어요.</div></div>`;
+
+  return `
+    <div class="seg seg-4" role="tablist" aria-label="보증금 필터">
+      ${filters.map(([k, l]) => `<button type="button" role="tab" class="${depositFilter === k ? "active" : ""}" data-depf="${k}" aria-selected="${depositFilter === k}">${l}<span class="seg-n">${counts[k]}</span></button>`).join("")}
+    </div>
+    <div class="kpi-grid cols-3">
+      <div class="kpi"><div class="kpi-label">보관 중인 보증금</div><div class="kpi-val mono">${wonW(heldSum)}</div><div class="kpi-sub">${held.length}건</div></div>
+      <div class="kpi"><div class="kpi-label">예상 반환액</div><div class="kpi-val mono" style="color:var(--green)">${wonW(expectSum)}</div><div class="kpi-sub">보관 중 청소비 차감 예정 ${wonW(plannedCut)}</div></div>
+      <div class="kpi"><div class="kpi-label">차감/위약금</div><div class="kpi-val mono" style="color:var(--red)">${wonW(cutSum)}</div><div class="kpi-sub">반환 완료 ${wonW(doneCut)}${penalty ? ` (위약금 ${wonW(penalty)})` : ""} · 보관 중 예정 ${wonW(plannedCut)}</div></div>
+    </div>
+    <div class="res-list">${cardsHtml}</div>
+    <div class="sec-note" style="margin-top:8px">「보증금 관리」 시트 기준 · 보관 중 보증금은 보관 잔액, 예상 반환액은 청소비 기준(차감 예정)을 뺀 금액이에요.</div>`;
+}
+
+/* ══════════ 매출 탭 (손익·매출 | 지출 내역) ══════════ */
+function pnlCellText(raw, val) {
+  const s = String(raw == null ? "" : raw).trim();
+  if (s === "" || s === "–" || s === "-") return "–";
+  if (s.indexOf("%") >= 0) return s;
+  return won(val) + "원";
+}
+function renderExpenses() {
+  const all = DATA.expenses || [];
+  const rows = all.filter(e => expFilter === "전체" || e.biz === expFilter);
+  const total = rows.reduce((a, b) => a + (Number(b.amount) || 0), 0);
+  const cm = curMonth();
+  const monthTotal = all.filter(e => String(e.date || "").startsWith(cm)).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+  const pnlExp = (DATA.pnl && DATA.pnl.expense) || 0;
+  return `
+    <div class="filters" style="margin-top:10px">
+      ${["전체", "어반", "동묘", "야탑", "공통"].map(b => `<button class="chip ${expFilter === b ? "active" : ""}" data-ef="${b}">${b}</button>`).join("")}
+    </div>
+    <div class="kpi-grid cols-3">
+      <div class="kpi"><div class="kpi-label">${expFilter === "전체" ? "표시 지출 합계" : expFilter + " 지출 합계"}</div><div class="kpi-val mono">${wonW(total)}</div><div class="kpi-sub">${rows.length}건</div></div>
+      <div class="kpi"><div class="kpi-label">${monthNum()}월 지출</div><div class="kpi-val mono">${wonW(monthTotal)}</div><div class="kpi-sub">최근 40건 중</div></div>
+      <div class="kpi"><div class="kpi-label">손익표 예상 지출</div><div class="kpi-val mono">${wonW(pnlExp)}</div><div class="kpi-sub">${esc((DATA.pnl && DATA.pnl.month) || cm)} 기준</div></div>
+    </div>
+    <div class="card">
+      <div class="row-list">
+        ${rows.length ? rows.map(e => `<div class="exp-row">
+          <div class="exp-main">
+            <div class="exp-top"><b>${esc(e.category || "-")}</b><span class="badge b-gray">${esc(e.biz || "-")}</span></div>
+            <div class="sec-note mono" style="white-space:normal">${esc(e.date || "-")}${e.memo ? " · " + esc(e.memo) : ""}</div>
+          </div>
+          <div class="exp-amt mono">${wonW(e.amount)}</div>
+        </div>`).join("") : `<div class="sec-note">조건에 맞는 지출이 없어요.</div>`}
+      </div>
+    </div>
+    <div class="sec-note" style="margin-top:6px">최근 40건까지 보여줘요. 전체 지출은 시트 「지출」 탭에서 확인돼요.</div>
+    <div class="action-bar">
+      <a class="btn-link primary" href="prompt:어반스테이 지출 시트에 새 지출을 등록해주세요. (날짜·항목·금액·내역·사업장 알려줄게)">지출 등록 요청</a>
+    </div>`;
+}
+function renderProfitPnl() {
+  const k = DATA.kpis;
+  const s = k.stayu;
+  const p = DATA.pnl || null;
+  const mm = monthNum();
+  let pnlHtml = "";
+  if (p && p.month) {
+    const mismatch = k.month && p.month !== k.month;
+    pnlHtml = `
+    <div class="section">
+      <div class="sec-head"><h2 class="sec-title">월별 손익표 · 어반스테이</h2><span class="sec-note mono">조회월 ${esc(p.month)}</span></div>
+      <div class="card">
+        <div class="pnl-grid">
+          <div><div class="kpi-label">이용기간 배분 예상 매출</div><div class="kpi-val mono">${wonW(p.sales)}</div></div>
+          <div><div class="kpi-label">등록 및 예상 지출 합계</div><div class="kpi-val mono">${wonW(p.expense)}</div></div>
+          <div><div class="kpi-label">청소비·위약금 차감 수입</div><div class="kpi-val mono">${wonW(p.deduction)}</div></div>
+          <div><div class="kpi-label">예상 순수익</div><div class="kpi-val mono" style="color:${p.profit >= 0 ? "var(--green)" : "var(--red)"}">${p.profit >= 0 ? "+" : ""}${wonW(p.profit)}</div></div>
+        </div>
+        <div class="sec-note">예상 수익률 ${p.margin}% · 어반 예상 순수익 = 예상 매출 − 지출 합계 + 차감 수입 · 합계(전체 사업장) 예상 순수익 ${wonW(p.totalProfit)}</div>
+        ${mismatch ? `<div class="warn-note">시트 <b>월별 손익표</b> 조회월이 <b>${esc(p.month)}</b>로 되어 있어요(운영 대시보드 분석월은 ${esc(k.month)}). 시트에서 조회월을 ${esc(k.month)}로 바꾸면 ${mm}월 숫자가 그대로 여기 표시돼요.</div>` : ""}
+      </div>
+      <div class="card table-wrap" style="margin-top:10px">
+        <table class="data-tbl">
+          <thead><tr><th>구분</th><th>어반스테이</th><th>합계</th></tr></thead>
+          <tbody>
+            ${(p.items || []).map(it => `<tr>
+              <td>${esc(it.label)}</td>
+              <td class="mono">${esc(pnlCellText(it.raw, it.urban))}</td>
+              <td class="mono">${esc(pnlCellText(it.totalRaw, it.total))}</td>
+            </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+  }
+
+  return `
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kpi-label">어반 ${mm}월 예정 매출</div><div class="kpi-val mono">${wonW(s.urban)}</div></div>
+      <div class="kpi"><div class="kpi-label">동묘 1호점</div><div class="kpi-val mono">${wonW(s.dongmyo)}</div></div>
+      <div class="kpi"><div class="kpi-label">야탑 2호점</div><div class="kpi-val mono">${wonW(s.yatap)}</div></div>
+      <div class="kpi"><div class="kpi-label">Stay:U 합계 잠정 순수익</div><div class="kpi-val mono" style="color:var(--green)">+${wonW(s.profitTotal)}</div></div>
+    </div>
+    ${pnlHtml}
+    <div class="section">
+      <div class="sec-head"><h2 class="sec-title">월별 수익</h2><span class="sec-note">시트 「월별 수익」 탭</span></div>
+      <div class="card table-wrap">
+        <table class="data-tbl">
+          <thead><tr><th>월</th><th>숙박수입</th><th>월세예정</th><th>총수입</th><th>운영비</th><th>순수익</th><th>가동률</th></tr></thead>
+          <tbody>
+            ${DATA.profits.map(p => `<tr>
+              <td class="mono"><b>${esc(p.month)}</b></td>
+              <td class="mono">${wonW(p.staySales)}</td>
+              <td class="mono">${wonW(p.rentEst)}</td>
+              <td class="mono">${wonW(p.totalEst)}</td>
+              <td class="mono">${wonW(p.expense)}</td>
+              <td class="mono" style="color:${p.profit >= 0 ? "var(--green)" : "var(--red)"}">${p.profit >= 0 ? "+" : ""}${wonW(p.profit)}</td>
+              <td class="mono">${p.occRate}%</td>
+            </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+}
+function renderProfit() {
+  const toggle = `
+    <div class="seg seg-2" role="tablist" aria-label="매출 화면 전환">
+      <button type="button" role="tab" class="${profitMode === "pnl" ? "active" : ""}" data-profitmode="pnl" aria-selected="${profitMode === "pnl"}">손익·매출</button>
+      <button type="button" role="tab" class="${profitMode === "exp" ? "active" : ""}" data-profitmode="exp" aria-selected="${profitMode === "exp"}">지출 내역</button>
+    </div>`;
+  return toggle + (profitMode === "exp" ? renderExpenses() : renderProfitPnl());
+}
+
+function renderClean() {
+  const upcoming = DATA.reservations
+    .filter(r => r.status !== "취소" && r.co && r.co >= DATA.today)
+    .sort((a, b) => a.co.localeCompare(b.co))
+    .slice(0, 20);
+
+  return `
+    <div class="section">
+      <div class="sec-head"><h2 class="sec-title">퇴실 청소 예정</h2><span class="sec-note">완료 시 탭해 표시</span></div>
+      <div class="card">
+        ${upcoming.map(r => {
+          const key = `clean_${r.room}_${r.co}`;
+          const done = r.cleanStatus === "완료" || localStorage.getItem(key) === "1";
+          return `<div class="chk-item ${done ? "done" : ""}" data-id="${key}" data-clean-row="${r.row}" data-clean-room="${esc(r.room)}">
+            <div class="chk-box">${done ? "✓" : ""}</div>
+            <div style="flex:1">
+              <div class="chk-title"><span class="mono">${esc(r.co)}</span> · <b>${esc(r.room)}호</b> (${esc(r.guest)} 퇴실)</div>
+              <div class="chk-meta">${r.co === DATA.today ? "오늘 청소 대상" : "예정"}</div>
+            </div>
+            <span class="badge ${r.co === DATA.today ? "b-amber" : "b-gray"}">${done ? "완료" : "예정"}</span>
+          </div>`;
+        }).join("")}
+      </div>
+    </div>`;
+}
+
+function renderApplications() {
+  return `
+    <div class="card row-list">
+      ${DATA.applications.map(a => `<div class="item-row">
+        <div>
+          <b>${esc(a.name)}</b> ${a.room ? `<span class="mono">(${esc(a.room)}호)</span>` : ""}
+          <div class="sec-note">${esc(a.period)} · 입실 ${esc(a.inDate || "미정")} · ${a.fee ? wonW(a.fee) : "금액 미정"}</div>
+          ${a.memo ? `<div class="sec-note">${esc(a.memo)}</div>` : ""}
+        </div>
+        <span class="badge ${a.status === "등록완료" ? "b-green" : "b-amber"}">${esc(a.status || "대기")}</span>
+      </div>`).join("")}
+    </div>`;
+}
+
+function renderChecks() {
+  return `
+    <div class="card row-list">
+      ${DATA.checks.map(c => `<div class="item-row">
+        <div><b>${esc(c.room)}호</b> <span class="mono">${esc(c.code)}</span><div class="sec-note">${esc(c.note)}</div></div>
+        <span class="badge b-amber">확인 필요</span>
+      </div>`).join("")}
+      ${!DATA.checks.length ? `<div class="sec-note">확인 필요한 항목이 없어요!</div>` : ""}
+    </div>`;
+}
+
+/* ── 예약 상세/컨트롤 모달 ── */
+function updateMoveLink() {
+  const sel = document.getElementById("m-room");
+  const a = document.getElementById("m-move");
+  const note = document.getElementById("m-move-note");
+  if (!modalRes || !sel || !a) return;
+  const r = modalRes.r;
+  const to = sel.value;
+  if (to === r.room) {
+    a.removeAttribute("href");
+    a.classList.add("is-off");
+    a.setAttribute("aria-disabled", "true");
+    if (note) note.textContent = `현재 ${r.room}호예요. 다른 호실을 고르면 이동 요청을 보낼 수 있어요.`;
+  } else {
+    a.setAttribute("href", `prompt:어반스테이 시트에서 ${r.guest}님(${r.room}호, ${r.ci}~${r.co || "계속"}) 예약을 ${to}호로 옮겨주세요.`);
+    a.classList.remove("is-off");
+    a.removeAttribute("aria-disabled");
+    if (note) note.innerHTML = `<b>${esc(r.room)}호 → ${esc(to)}호</b> 이동을 요청해요.`;
+  }
+}
+
+function openResModal(idx) {
+  const r = DATA.reservations[idx];
+  if (!r) return;
+  modalRes = { idx, r };
+  msgCtx = null;
+  const rooms = (DATA.roomStatus && DATA.roomStatus.length ? DATA.roomStatus.map(x => x.room) : DEFAULT_ROOMS).filter(Boolean);
+  if (rooms.indexOf(r.room) < 0) rooms.unshift(r.room);
+  const period = `${r.ci || "-"} ~ ${r.co || "계속"}`;
+  const statusBadge = resDisplayState(r);
+  const dep = r.deposit || depositOf(r.room, r.guest);
+  const root = document.getElementById("modal-root");
+  root.innerHTML = `
+  <div class="modal-bg" id="m-bg">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="예약 상세">
+      <div class="m-head">
+        <div>
+          <div class="m-title">${esc(r.guest)} <span class="mono m-room">${esc(r.room)}호</span></div>
+          <div class="sec-note mono">${esc(period)} · ${esc(r.kind || "-")} · ${esc(r.channel || "-")}</div>
+        </div>
+        <button type="button" class="m-close" id="m-close" aria-label="닫기">✕</button>
+      </div>
+      <div class="m-badges">
+        <span class="badge ${statusBadge.cls}">${esc(statusBadge.label)}</span>
+        <span class="badge b-blue mono">${wonW(r.amount)}</span>
+        ${dep ? `<span class="badge b-gray">보증금 ${wonW(dep)}</span>` : ""}
+        ${r.cleanStatus ? `<span class="badge b-amber">청소 ${esc(r.cleanStatus)}</span>` : ""}
+      </div>
+      <div class="m-grid">
+        <div class="m-k">입실</div><div class="mono">${esc(r.ci || "-")}</div>
+        <div class="m-k">퇴실</div><div class="mono">${esc(r.co || "계속(장기)")}</div>
+        <div class="m-k">청소 예정</div><div class="mono">${esc(r.cleanDue || "-")}</div>
+        <div class="m-k">예약코드</div><div class="mono">${esc(r.code || "-")}</div>
+        <div class="m-k">금액</div><div class="mono">${wonW(r.amount)}</div>
+        <div class="m-k">메모</div><div class="m-memo">${esc(r.memo || "-")}</div>
+      </div>
+      <div class="m-sec">
+        <div class="m-sec-t">호실 변경 · 에어비앤비 방 이동</div>
+        <div class="m-move">
+          <select id="m-room" class="sel" aria-label="변경할 호실">
+            ${rooms.map(x => `<option value="${esc(x)}" ${x === r.room ? "selected" : ""}>${esc(x)}호</option>`).join("")}
+          </select>
+          <a class="btn-link primary m-move-btn is-off" id="m-move" aria-disabled="true">이 방으로 이동 요청</a>
+        </div>
+        <div class="sec-note" id="m-move-note" style="margin-top:6px"></div>
+      </div>
+      <div class="m-sec">
+        <div class="m-sec-t">정산 · 청소 · 안내 · 취소</div>
+        <div class="m-actions">
+          <button type="button" class="btn-link" id="m-msg">안내 보내기</button>
+          <a class="btn-link" id="m-settle">월세/정산 완료 요청</a>
+          <a class="btn-link" id="m-clean">청소 완료 요청</a>
+          <a class="btn-link danger" id="m-cancel">예약 취소 요청</a>
+        </div>
+      </div>
+      <div class="sec-note m-foot">버튼을 누르면 요청 문구가 채팅으로 전달돼요. 시트에 반영되면 이 화면도 새로고침돼요.</div>
+    </div>
+  </div>`;
+
+  document.getElementById("m-close").addEventListener("click", closeModal);
+  document.getElementById("m-bg").addEventListener("click", e => { if (e.target.id === "m-bg") closeModal(); });
+  const sel = document.getElementById("m-room");
+  sel.addEventListener("change", updateMoveLink);
+
+  document.getElementById("m-settle").setAttribute("href", `prompt:어반스테이 시트에서 ${r.guest}님(${r.room}호, ${r.ci}~${r.co || "계속"}) 월세/정산 완료 처리해주세요.`);
+  document.getElementById("m-clean").setAttribute("href", `prompt:어반스테이 시트에서 ${r.guest}님(${r.room}호${r.co ? ", " + r.co + " 퇴실" : ""}) 청소 완료 처리해주세요.`);
+  document.getElementById("m-cancel").setAttribute("href", `prompt:어반스테이 시트에서 ${r.guest}님(${r.room}호, ${r.ci}~${r.co || "계속"}) 예약 취소해주세요.`);
+  document.getElementById("m-msg").addEventListener("click", () => openMsgModal(ctxFromRes(r), defaultTplForRes(r)));
+
+  updateMoveLink();
+}
+
+/* ── 호실 모달 (예약 컨트롤 + 안내 보내기) ── */
+function openRoomModal(room) {
+  const c = roomCards().find(x => x.room === room);
+  if (!c) return;
+  const a = c.active, n = c.next;
+  const root = document.getElementById("modal-root");
+  msgCtx = null;
+  const activeHtml = a ? `
+    <div class="m-sec">
+      <div class="m-sec-t">현재 입실 · ${esc(c.state)}</div>
+      <div><b style="font-size:15px">${esc(a.guest)}</b> <span class="badge ${c.stateCls}">${esc(c.state)}</span> ${a.channel ? `<span class="badge b-gray">${esc(a.channel)}</span>` : ""}</div>
+      <div class="sec-note mono">${esc(a.ci || "-")} ~ ${esc(a.co || "계속")} · ${wonW(c.monthly)} (${a.kind === "장기" ? "월세" : "이용료"})</div>
+      <div class="sec-note">보증금 ${wonW(c.dep)}${c.payDay ? ` · 납부일 매달 ${c.payDay}일` : ""}${a.code ? ` · 예약코드 ${esc(a.code)}` : ""}</div>
+      ${a.memo ? `<div class="sec-note m-memo">${esc(a.memo)}</div>` : ""}
+      <div class="m-actions" style="margin-top:8px">
+        <button type="button" class="btn-link primary" data-open-res="${c.activeIdx}">예약 컨트롤 열기</button>
+        <button type="button" class="btn-link" data-room-msg="active">안내 보내기</button>
+      </div>
+    </div>` : `
+    <div class="m-sec">
+      <div class="m-sec-t">현재 입실</div>
+      <div class="sec-note">지금 투숙 중인 예약이 없어요(공실).</div>
+    </div>`;
+  const nextHtml = n ? `
+    <div class="m-sec">
+      <div class="m-sec-t">📅 다음 예약</div>
+      <div><b>${esc(n.r.guest)}</b> <span class="badge b-blue">${esc(n.r.kind || "단기")}</span> ${n.r.channel ? `<span class="badge b-gray">${esc(n.r.channel)}</span>` : ""}</div>
+      <div class="sec-note mono">${esc(n.r.ci || "-")} ~ ${esc(n.r.co || "계속")} · ${wonW(n.r.amount)}</div>
+      <div class="m-actions" style="margin-top:8px">
+        <button type="button" class="btn-link" data-open-res="${c.nextIdx}">다음 예약 컨트롤</button>
+        <button type="button" class="btn-link" data-room-msg="next">입실 안내 문자</button>
+      </div>
+    </div>` : ``;
+  root.innerHTML = `
+  <div class="modal-bg" id="rb-bg">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="호실 관리">
+      <div class="m-head">
+        <div>
+          <div class="m-title">${esc(room)}호 <span class="badge ${c.stateCls}" style="font-size:12px">${esc(c.state)}</span></div>
+          <div class="sec-note">${esc(DATA.today)} 기준 · 정가 ${wonW(c.price)}${c.cleanLabel ? ` · ${esc(c.cleanLabel)}` : ""}</div>
+        </div>
+        <button type="button" class="m-close" id="rb-close" aria-label="닫기">✕</button>
+      </div>
+      ${activeHtml}
+      ${nextHtml}
+      <div class="m-sec">
+        <div class="m-sec-t">호실 요청</div>
+        <div class="m-actions">
+          <a class="btn-link" href="prompt:${esc(`어반스테이 시트에서 ${room}호 새 예약·방 배정을 반영해주세요.`)}">새 예약·방 배정 요청</a>
+          ${a ? `<a class="btn-link" href="prompt:${esc(`어반스테이 시트에서 ${room}호 ${a.guest}님 퇴실·정산 처리해주세요.`)}">퇴실·정산 요청</a>` : ""}
+        </div>
+      </div>
+      <div class="sec-note m-foot">예약 컨트롤은 예약원장의 그 예약을, 안내 보내기는 계좌·문구 설정에 저장한 문구를 채워 열어요.</div>
+    </div>
+  </div>`;
+  document.getElementById("rb-close").addEventListener("click", closeModal);
+  document.getElementById("rb-bg").addEventListener("click", e => { if (e.target.id === "rb-bg") closeModal(); });
+  root.querySelectorAll("[data-open-res]").forEach(b => b.addEventListener("click", () => openResModal(Number(b.dataset.openRes))));
+  root.querySelectorAll("[data-room-msg]").forEach(b => b.addEventListener("click", () => {
+    if (b.dataset.roomMsg === "next" && n) {
+      openMsgModal(ctxFromRes(n.r), "movein");
+    } else if (a) {
+      const rent = rentRowFor(room, a.guest);
+      const ctx = ctxFromRes(a);
+      const tpl = (rent && isUnpaidRent(rent)) ? "rent" : defaultTplForRes(a);
+      openMsgModal(ctx, tpl);
+    }
+  }));
+}
+
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+
+/* ── 청소 달력 셀 → 청소 완료 요청 · 예약 컨트롤 ── */
+function cleanDonePrompt(room, date, val) {
+  const wd = wdOf(date);
+  const parts = cleanParts(val);
+  if (parts.indexOf("청소") >= 0 && parts.indexOf("입완") >= 0 && parts.length === 2) {
+    return `prompt:어반스테이 시트 청소 탭 ${room}호 ${date}(${wd}) 칸의 청소를 완료로 바꿔 '입완'만 남겨주세요. (현재 '${val}')`;
+  }
+  if (val) {
+    const target = parts.indexOf("청소") >= 0 ? parts.map(p => p === "청소" ? "청완" : p).join("/") : "청완";
+    return `prompt:어반스테이 시트 청소 탭 ${room}호 ${date}(${wd}) 칸을 '${target}'으로 바꿔주세요. (현재 '${val}')`;
+  }
+  return `prompt:어반스테이 시트 청소 탭 ${room}호 ${date}(${wd}) 칸에 청소 완료(청완)를 표시해주세요.`;
+}
+function checkinDonePrompt(room, date, val) {
+  const wd = wdOf(date);
+  const parts = cleanParts(val);
+  const target = parts.map(p => p === "입실" ? "입완" : p).join("/");
+  return `prompt:어반스테이 시트 청소 탭 ${room}호 ${date}(${wd}) 칸을 '${target}'으로 바꿔주세요. (현재 '${val}')`;
+}
+function openCleanModal(room, date, val) {
+  const wd = wdOf(date);
+  const parts = cleanParts(val);
+  const cands = (DATA.reservations || []).map((r, i) => ({ r, i })).filter(({ r }) =>
+    r.room === room && r.status !== "취소" && r.ci && r.ci <= date && (!r.co || date <= r.co)
+  );
+  cands.sort((a, b) => {
+    const ac = a.r.co === date ? 0 : 1, bc = b.r.co === date ? 0 : 1;
+    if (ac !== bc) return ac - bc;
+    return a.r.ci < b.r.ci ? 1 : -1;
+  });
+  const badges = parts.length ? parts.map(cleanBadgeHtml).join("") : `<span class="badge b-gray">표시 없음</span>`;
+  const resHtml = cands.length ? cands.map(({ r, i }) => {
+    const tag = r.co === date ? "퇴실일" : (r.ci === date ? "입실일" : "투숙 중");
+    const tb = r.co === date ? "b-amber" : (r.ci === date ? "b-green" : "b-blue");
+    return `<div class="clean-res">
+      <div class="clean-res-info">
+        <b>${esc(r.guest)}</b> <span class="badge ${tb}">${tag}</span>
+        <div class="sec-note mono">${esc(r.ci || "-")} ~ ${esc(r.co || "계속")} · ${esc(r.channel || "-")}</div>
+      </div>
+      <button type="button" class="btn-link" data-open-res="${i}">예약 컨트롤 열기</button>
+    </div>`;
+  }).join("") : `<div class="sec-note">이 날짜에 잡힌 예약이 없어요.</div>`;
+  const cleanCand = cands.find(x => x.r.cleanDue === date) || cands.find(x => x.r.co === date) || null;
+  const checkCand = cands.find(x => x.r.ci === date && x.r.status === "투숙") || null;
+  const actions = [];
+  if (checkCand) {
+    const doneIn = checkCand.r.checkedIn === "완료";
+    actions.push(`<button type="button" class="btn-link ${doneIn ? "" : "primary"}" id="c-checkin" data-op="${doneIn ? "checkinClear" : "checkinDone"}" data-row="${checkCand.r.row}">${doneIn ? "입실 완료 취소" : "입실 완료"}</button>`);
+  }
+  if (cleanCand) {
+    const doneClean = cleanCand.r.cleanStatus === "완료";
+    actions.push(`<button type="button" class="btn-link ${doneClean || checkCand ? "" : "primary"}" id="c-clean" data-op="${doneClean ? "cleanClear" : "cleanDone"}" data-row="${cleanCand.r.row}">${doneClean ? "청소 완료 취소" : "청소 완료"}</button>`);
+  }
+  if (!actions.length) actions.push(`<div class="sec-note">이 날짜에는 예약원장에 잡힌 예약이 없어 직접 표시할 수 없어요.</div>`);
+
+  const root = document.getElementById("modal-root");
+  msgCtx = null;
+  root.innerHTML = `
+  <div class="modal-bg" id="c-bg">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="청소 셀 처리">
+      <div class="m-head">
+        <div>
+          <div class="m-title">${esc(room)}호 <span class="mono m-room">${esc(date)} (${wd})</span></div>
+          <div class="sec-note">청소 달력 · 시트 「청소」 탭</div>
+        </div>
+        <button type="button" class="m-close" id="c-close" aria-label="닫기">✕</button>
+      </div>
+      <div class="m-badges">${badges}</div>
+      <div class="m-sec">
+        <div class="m-sec-t">이 날짜 예약</div>
+        ${resHtml}
+      </div>
+      <div class="m-sec">
+        <div class="m-sec-t">바로 처리 요청</div>
+        <div class="m-actions">${actions.join("")}</div>
+      </div>
+      <div class="sec-note m-foot">버튼을 누르면 예약원장의 청소 상태·입실 상태가 바로 바뀌고 청소 달력이 새로고침돼요.</div>
+    </div>
+  </div>`;
+
+  document.getElementById("c-close").addEventListener("click", closeModal);
+  document.getElementById("c-bg").addEventListener("click", e => { if (e.target.id === "c-bg") closeModal(); });
+  root.querySelectorAll("[data-open-res]").forEach(b => b.addEventListener("click", () => openResModal(Number(b.dataset.openRes))));
+  ["c-checkin", "c-clean"].forEach(id => {
+    const b = document.getElementById(id);
+    if (b) b.addEventListener("click", () => callSetClean(b.dataset.op, Number(b.dataset.row), room, b));
+  });
+}
+
+/* ══════════ 화면 렌더 ══════════ */
+function bindMsgOpenButtons(v) {
+  v.querySelectorAll("[data-msg-open]").forEach(b => b.addEventListener("click", () => {
+    let phone = b.dataset.msgPhone || "";
+    if (!phone) {
+      const rr = (DATA.reservations || []).find(r => r.room === b.dataset.msgRoom && r.guest === b.dataset.msgName && r.status !== "취소");
+      if (rr) phone = phoneFromText(rr.memo);
+    }
+    const amt = Number(b.dataset.msgAmount || 0) || 0;
+    const dep = Number(b.dataset.msgDeposit || 0) || 0;
+    const co = b.dataset.msgCo || "";
+    const date = b.dataset.msgDate || co || "";
+    openMsgModal({
+      room: b.dataset.msgRoom, name: b.dataset.msgName,
+      phone: phone, amount: amt, rent: amt, deposit: dep,
+      ci: b.dataset.msgCi || "", co: co, dueDate: date
+    }, b.dataset.msgTpl || "rent");
+  }));
+}
+
+function renderView() {
+  const v = document.getElementById("view");
+  if (curTab === "today") v.innerHTML = renderToday();
+  else if (curTab === "calendar") v.innerHTML = renderCalendar();
+  else if (curTab === "shortcal") v.innerHTML = renderShortCalendar();
+  else if (curTab === "reservations") v.innerHTML = renderReservations();
+  else if (curTab === "rooms") v.innerHTML = renderRooms();
+  else if (curTab === "clean") v.innerHTML = renderClean();
+  else if (curTab === "rent") v.innerHTML = renderRent();
+  else if (curTab === "deposit") v.innerHTML = renderDeposit();
+  else if (curTab === "profit") v.innerHTML = renderProfit();
+  else if (curTab === "applications") v.innerHTML = renderApplications();
+  else if (curTab === "checks") v.innerHTML = renderChecks();
+
+  v.querySelectorAll("[data-res]").forEach(el => el.addEventListener("click", e => {
+    if (e.target.closest && e.target.closest("a")) return;
+    openResModal(Number(el.dataset.res));
+  }));
+  v.querySelectorAll("[data-resmode]").forEach(b => b.addEventListener("click", () => {
+    resMode = b.dataset.resmode === "short" ? "short" : "urban";
+    sessionStorage.setItem("ub_resmode", resMode);
+    renderView();
+  }));
+  v.querySelectorAll("[data-srf]").forEach(b => b.addEventListener("click", () => { srFilter = b.dataset.srf; renderView(); }));
+  v.querySelectorAll("[data-srb]").forEach(b => b.addEventListener("click", () => { srBranch = b.dataset.srb; renderView(); }));
+  v.querySelectorAll("[data-sr]").forEach(el => el.addEventListener("click", () => openShortModal(Number(el.dataset.sr))));
+  const sqEl = document.getElementById("sr-q");
+  if (sqEl) sqEl.addEventListener("input", e => { srQuery = e.target.value; renderView(); const q3 = document.getElementById("sr-q"); if (q3) { q3.focus(); q3.setSelectionRange(q3.value.length, q3.value.length); } });
+  v.querySelectorAll(".chk-item").forEach(el => el.addEventListener("click", async () => {
+    const id = el.dataset.id;
+    const next = localStorage.getItem(id) === "1" ? "0" : "1";
+    localStorage.setItem(id, next);
+    if (el.dataset.cleanRow) {
+      const ok = await callSetClean(next === "1" ? "cleanDone" : "cleanClear", Number(el.dataset.cleanRow), el.dataset.cleanRoom, null);
+      if (ok) return;
+    }
+    renderView();
+  }));
+  const qEl = document.getElementById("res-q");
+  if (qEl) qEl.addEventListener("input", e => { resQuery = e.target.value; renderView(); const q2 = document.getElementById("res-q"); if (q2) { q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); } });
+  v.querySelectorAll("[data-rf]").forEach(b => b.addEventListener("click", () => { resFilter = b.dataset.rf; renderView(); }));
+  v.querySelectorAll("[data-rentpay]").forEach(b => b.addEventListener("click", () => { rentPay = b.dataset.rentpay; renderView(); }));
+  v.querySelectorAll("[data-rentmonth]").forEach(b => b.addEventListener("click", () => { rentMonth = b.dataset.rentmonth; renderView(); }));
+  v.querySelectorAll("[data-depf]").forEach(b => b.addEventListener("click", () => { depositFilter = b.dataset.depf; renderView(); }));
+  v.querySelectorAll("[data-ef]").forEach(b => b.addEventListener("click", () => { expFilter = b.dataset.ef; renderView(); }));
+  v.querySelectorAll("[data-profitmode]").forEach(b => b.addEventListener("click", () => {
+    profitMode = b.dataset.profitmode === "exp" ? "exp" : "pnl";
+    sessionStorage.setItem("ub_profitmode", profitMode);
+    renderView();
+  }));
+  v.querySelectorAll("[data-roomview]").forEach(b => b.addEventListener("click", () => {
+    roomView = b.dataset.roomview === "table" ? "table" : "tile";
+    sessionStorage.setItem("ub_room_view", roomView);
+    renderView();
+  }));
+  const rsort = document.getElementById("room-sort");
+  if (rsort) rsort.addEventListener("change", () => { roomSort = rsort.value; sessionStorage.setItem("ub_room_sort", roomSort); renderView(); });
+  const rprint = document.getElementById("room-print");
+  if (rprint) rprint.addEventListener("click", () => window.print());
+  v.querySelectorAll("[data-room-open]").forEach(el => el.addEventListener("click", () => openRoomModal(el.dataset.roomOpen)));
+  bindMsgOpenButtons(v);
+
+  v.querySelectorAll("[data-calmode]").forEach(b => b.addEventListener("click", () => {
+    calMode = b.dataset.calmode === "clean" ? "clean" : "res";
+    sessionStorage.setItem("ub_calmode", calMode);
+    renderView();
+  }));
+  v.querySelectorAll("[data-cl-room]").forEach(td => td.addEventListener("click", () => openCleanModal(td.dataset.clRoom, td.dataset.clDate, td.dataset.clVal)));
+  v.querySelectorAll("[data-srcalmode]").forEach(b => b.addEventListener("click", () => {
+    srCalMode = b.dataset.srcalmode === "clean" ? "clean" : "res";
+    sessionStorage.setItem("ub_srcalmode", srCalMode);
+    renderView();
+  }));
+  v.querySelectorAll("[data-srcl-branch]").forEach(td => td.addEventListener("click", () => openShortCleanModal(td.dataset.srclBranch, td.dataset.srclDate, td.dataset.srclVal)));
+  const scp = document.getElementById("srcal-prev"), scn = document.getElementById("srcal-now"), scx = document.getElementById("srcal-next");
+  if (scp) scp.addEventListener("click", () => { srCalStartOffset -= 7; renderView(); });
+  if (scn) scn.addEventListener("click", () => { srCalStartOffset = 0; renderView(); });
+  if (scx) scx.addEventListener("click", () => { srCalStartOffset += 7; renderView(); });
+  const sfit = document.getElementById("srcal-fit");
+  if (sfit) sfit.addEventListener("click", () => {
+    srCalFit = !srCalFit;
+    srCalZoom = srCalFit ? 65 : 100;
+    sessionStorage.setItem("ub_srcalfit", srCalFit ? "1" : "0");
+    sessionStorage.setItem("ub_srcalzoom", String(srCalZoom));
+    renderView();
+  });
+  const szin = document.getElementById("srcal-zoom-in"), szout = document.getElementById("srcal-zoom-out");
+  if (szin) szin.addEventListener("click", () => {
+    const i = CAL_ZOOMS.indexOf(srCalZoom);
+    if (i < CAL_ZOOMS.length - 1) { srCalZoom = CAL_ZOOMS[i + 1]; sessionStorage.setItem("ub_srcalzoom", String(srCalZoom)); renderView(); }
+  });
+  if (szout) szout.addEventListener("click", () => {
+    const i = CAL_ZOOMS.indexOf(srCalZoom);
+    if (i > 0) { srCalZoom = CAL_ZOOMS[i - 1]; sessionStorage.setItem("ub_srcalzoom", String(srCalZoom)); renderView(); }
+  });
+  v.querySelectorAll("[data-add-res]").forEach(b => b.addEventListener("click", () => openAddResModal(b.dataset.addRes || "")));
+  const cp = document.getElementById("cal-prev"), cn = document.getElementById("cal-now"), cx = document.getElementById("cal-next");
+  if (cp) cp.addEventListener("click", () => { calStartOffset -= 7; renderView(); });
+  if (cn) cn.addEventListener("click", () => { calStartOffset = 0; renderView(); });
+  if (cx) cx.addEventListener("click", () => { calStartOffset += 7; renderView(); });
+  const cfit = document.getElementById("cal-fit");
+  if (cfit) cfit.addEventListener("click", () => {
+    calFit = !calFit;
+    calZoom = calFit ? 65 : 100;
+    sessionStorage.setItem("ub_calfit", calFit ? "1" : "0");
+    sessionStorage.setItem("ub_calzoom", String(calZoom));
+    renderView();
+  });
+  const zin = document.getElementById("cal-zoom-in"), zout = document.getElementById("cal-zoom-out");
+  if (zin) zin.addEventListener("click", () => {
+    const i = CAL_ZOOMS.indexOf(calZoom);
+    if (i < CAL_ZOOMS.length - 1) {
+      calZoom = CAL_ZOOMS[i + 1];
+      sessionStorage.setItem("ub_calzoom", String(calZoom));
+      renderView();
+    }
+  });
+  if (zout) zout.addEventListener("click", () => {
+    const i = CAL_ZOOMS.indexOf(calZoom);
+    if (i > 0) {
+      calZoom = CAL_ZOOMS[i - 1];
+      sessionStorage.setItem("ub_calzoom", String(calZoom));
+      renderView();
+    }
+  });
+}
+
+function mergeData(obj) {
+  if (!obj) return;
+  normalizeData(obj);
+  DATA = Object.assign({}, DATA, obj);
+  if (obj.kpis) DATA.kpis = Object.assign({}, DATA.kpis, obj.kpis);
+  if (!Array.isArray(DATA.deposits)) DATA.deposits = [];
+  if (!Array.isArray(DATA.shortRentals)) DATA.shortRentals = [];
+}
+
+async function loadExtra() {
+  try {
+    const res = await fetch("api/extra");
+    if (!res.ok) return;
+    const j = await res.json();
+    mergeData(j);
+    renderView();
+  } catch (e) { /* ignore */ }
+}
+
+async function doRefresh() {
+  const st = document.getElementById("sync-status");
+  st.textContent = "동기화 중...";
+  try {
+    const [rc, re] = await Promise.all([fetch("api/refresh"), fetch("api/extra")]);
+    if (!rc.ok) throw new Error("refresh failed");
+    const core = await rc.json();
+    mergeData(core);
+    let extraOk = false;
+    if (re && re.ok) { mergeData(await re.json()); extraOk = true; }
+    st.textContent = core.fresh === false ? "갱신 실패(이전 값)" : `${extraOk ? (DATA.refreshedAt || "완료") + " 갱신" : "일부 갱신"}`;
+    renderView();
+  } catch (e) {
+    st.textContent = "연결 오류";
+  }
+}
+
+/* ══════════ 웹 전용: 접속 비밀번호 · Apps Script API · PWA ══════════ */
+const API_BASE = "https://script.google.com/macros/s/PLACEHOLDER/exec";
+const TOKEN_KEY = "ub_web_token";
+let lastSyncAt = 0;
+let syncBusy = false;
+
+function getToken() { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } }
+function setToken(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
+
+async function apiGet(params) {
+  const qs = new URLSearchParams(params).toString();
+  const res = await fetch(API_BASE + "?" + qs, { method: "GET", cache: "no-store" });
+  if (!res.ok) throw new Error("http_" + res.status);
+  const txt = await res.text();
+  try { return JSON.parse(txt); } catch (e) { throw new Error("bad_json"); }
+}
+async function apiPost(body) {
+  const res = await fetch(API_BASE, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(body),
+    redirect: "follow"
+  });
+  if (!res.ok) throw new Error("http_" + res.status);
+  const txt = await res.text();
+  try { return JSON.parse(txt); } catch (e) { throw new Error("bad_json"); }
+}
+
+function applyServerSettings(settings) {
+  if (!settings || typeof settings !== "object") return false;
+  let any = false;
+  Object.keys(MSG_KEYS).forEach(k => {
+    const key = MSG_KEYS[k];
+    if (typeof settings[k] === "string" && settings[k]) { localStorage.setItem(key, settings[k]); any = true; }
+    else if (settings[k] === "") localStorage.removeItem(key);
+  });
+  return any;
+}
+async function pushSettingsToServer() {
+  try {
+    const res = await apiPost({ action: "saveSettings", token: getToken(), settings: getMsgSettings() });
+    return !!(res && res.ok);
+  } catch (e) { return false; }
+}
+
+function showLogin(msg) {
+  document.body.classList.add("locked");
+  const ls = document.getElementById("login-screen");
+  if (ls) ls.classList.remove("hidden");
+  const form = document.getElementById("login-form");
+  if (form) form.classList.remove("hidden");
+  const sub = document.getElementById("login-sub");
+  if (sub) sub.textContent = "접속 비밀번호를 입력해 주세요";
+  const err = document.getElementById("login-err");
+  if (err) err.textContent = msg || "";
+  setTimeout(() => { const inp = document.getElementById("login-code"); if (inp) inp.focus(); }, 60);
+}
+function hideLogin() {
+  document.body.classList.remove("locked");
+  const ls = document.getElementById("login-screen");
+  if (ls) ls.classList.add("hidden");
+}
+async function submitLogin(ev) {
+  if (ev) ev.preventDefault();
+  const inp = document.getElementById("login-code");
+  const btn = document.getElementById("login-submit");
+  const err = document.getElementById("login-err");
+  const code = inp ? inp.value.trim() : "";
+  if (!code) { if (err) err.textContent = "비밀번호를 입력해 주세요."; return; }
+  if (btn) { btn.disabled = true; btn.textContent = "확인 중..."; }
+  if (err) err.textContent = "";
+  try {
+    const j = await apiGet({ action: "login", code: code });
+    if (j && j.ok && j.token) {
+      setToken(j.token);
+      if (inp) inp.value = "";
+      hideLogin();
+      await bootLoad();
+    } else if (j && j.error === "locked") {
+      if (err) err.textContent = `잠시 후 다시 시도해 주세요 (${j.retryAfterSec || 60}초)`;
+    } else {
+      if (err) err.textContent = "비밀번호가 맞지 않아요.";
+      if (inp) { inp.value = ""; inp.focus(); }
+    }
+  } catch (e) {
+    if (err) err.textContent = "서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.";
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "열기"; }
+  }
+}
+
+async function bootLoad() {
+  const st = document.getElementById("sync-status");
+  if (st) st.textContent = "불러오는 중...";
+  try {
+    const j = await apiGet({ action: "load", token: getToken() });
+    if (j && j.ok === false && j.error === "unauthorized") {
+      setToken("");
+      showLogin("비밀번호가 바뀌었어요. 다시 입력해 주세요.");
+      return;
+    }
+    if (!j || j.ok === false) throw new Error((j && j.error) || "load_failed");
+    mergeData(j);
+    const hadServerSettings = applyServerSettings(j.settings);
+    lastSyncAt = Date.now();
+    hideLogin();
+    renderNav();
+    renderView();
+    if (st) st.textContent = `${DATA.refreshedAt || ""} 갱신`;
+    const hasLocalSettings = Object.keys(MSG_KEYS).some(k => !!localStorage.getItem(MSG_KEYS[k]));
+    if (!hadServerSettings && hasLocalSettings) pushSettingsToServer();
+  } catch (e) {
+    if (st) st.textContent = "연결 오류";
+    showLogin("시트 데이터를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
+  }
+}
+
+async function doRefreshWeb() {
+  if (!getToken() || syncBusy) return;
+  syncBusy = true;
+  const st = document.getElementById("sync-status");
+  if (st) st.textContent = "동기화 중...";
+  try {
+    const j = await apiGet({ action: "refresh", token: getToken(), _: String(Date.now()) });
+    if (j && j.ok === false && j.error === "unauthorized") {
+      setToken("");
+      showLogin("비밀번호가 바뀌었어요. 다시 입력해 주세요.");
+      return;
+    }
+    if (!j || j.ok === false) throw new Error((j && j.error) || "refresh_failed");
+    mergeData(j);
+    lastSyncAt = Date.now();
+    if (st) st.textContent = `${DATA.refreshedAt || ""} 갱신`;
+    renderView();
+  } catch (e) {
+    if (st) st.textContent = "연결 오류";
+  } finally {
+    syncBusy = false;
+  }
+}
+
+/* prompt: 링크(피클 전용 요청)는 웹에서 '요청 문구 복사'로 바꾼다. */
+function showCopyModal(text) {
+  const root = document.getElementById("modal-root");
+  if (!root) return;
+  root.innerHTML = `
+  <div class="modal-bg" id="cp-bg">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="요청 문구 복사">
+      <div class="m-head">
+        <div><div class="m-title">요청 문구</div><div class="sec-note">아래 문구를 복사해 피클 채팅에 붙여넣어 보내 주세요.</div></div>
+        <button type="button" class="m-close" id="cp-x" aria-label="닫기">✕</button>
+      </div>
+      <textarea id="cp-text" class="msg-text" rows="5" readonly>${esc(text)}</textarea>
+      <div class="m-actions" style="margin-top:10px">
+        <button type="button" class="btn-link primary" id="cp-copy">복사</button>
+        <button type="button" class="btn-link" id="cp-close">닫기</button>
+      </div>
+    </div>
+  </div>`;
+  const close = () => { root.innerHTML = ""; };
+  document.getElementById("cp-x").addEventListener("click", close);
+  document.getElementById("cp-close").addEventListener("click", close);
+  document.getElementById("cp-bg").addEventListener("click", e => { if (e.target.id === "cp-bg") close(); });
+  document.getElementById("cp-copy").addEventListener("click", async () => {
+    const el = document.getElementById("cp-text");
+    const ok = await copyText(el.value);
+    if (!ok) { el.focus(); el.select(); }
+    showToast(ok ? "요청 문구를 복사했어요" : "문구를 길게 눌러 복사해 주세요");
+  });
+  setTimeout(() => { const el = document.getElementById("cp-text"); if (el) { el.focus(); el.select(); } }, 50);
+}
+document.addEventListener("click", async (e) => {
+  const a = e.target && e.target.closest ? e.target.closest('a[href^="prompt:"]') : null;
+  if (!a) return;
+  e.preventDefault();
+  const href = a.getAttribute("href") || "";
+  const text = href.slice(7);
+  const ok = await copyText(text);
+  if (ok) showToast("요청 문구를 복사했어요. 피클 채팅에 붙여넣어 보내 주세요.");
+  else showCopyModal(text);
+});
+
+/* 예약 추가 모달 제출 → 실제 시트에 새 행 추가 */
+async function submitAddReservation(btn) {
+  const st = readAddResForm();
+  if (!st.guest || !st.ci || !btn) return;
+  if (btn.dataset.busy === "1") return;
+  btn.dataset.busy = "1";
+  const prevLabel = btn.textContent;
+  btn.textContent = "시트에 추가하는 중...";
+  btn.classList.add("is-off");
+  try {
+    const res = await apiPost(Object.assign({ action: "addReservation", token: getToken() }, st));
+    if (res && res.ok) {
+      const placeLabel = (st.place === "동묘" || st.place === "야탑") ? (st.place + " 단기임대") : (st.place + "호");
+      showToast(`${placeLabel} 예약을 ${res.sheet} ${res.row}행에 추가했어요`);
+      closeModal();
+      await doRefreshWeb();
+    } else {
+      showToast("추가하지 못했어요: " + ((res && (res.error || res.message)) || "오류"));
+    }
+  } catch (e) {
+    showToast("추가하지 못했어요. 연결을 확인해 주세요.");
+  } finally {
+    btn.dataset.busy = "";
+    btn.textContent = prevLabel;
+    btn.classList.remove("is-off");
+  }
+}
+
+/* 청소 달력 모달의 청소 완료 · 입실 완료 → 실제 시트 반영 */
+async function callSetClean(op, resRow, room, btn) {
+  if (btn) { btn.dataset.busy = "1"; btn.classList.add("is-off"); }
+  try {
+    const res = await apiPost({ action: "setClean", token: getToken(), op: op, resRow: resRow, room: room });
+    if (res && res.ok) {
+      closeModal();
+      showToast(op.indexOf("Clear") >= 0 ? "완료 표시를 되돌렸어요" : "시트에 완료로 표시했어요");
+      await doRefreshWeb();
+      return true;
+    } else {
+      showToast("반영하지 못했어요: " + ((res && (res.error || res.message)) || "오류"));
+      if (btn) { btn.dataset.busy = ""; btn.classList.remove("is-off"); }
+      return false;
+    }
+  } catch (e) {
+    showToast("연결 오류로 반영하지 못했어요");
+    if (btn) { btn.dataset.busy = ""; btn.classList.remove("is-off"); }
+    return false;
+  }
+}
+
+document.getElementById("btn-refresh").addEventListener("click", doRefreshWeb);
+document.getElementById("btn-msgset").addEventListener("click", () => openMsgSettings(false));
+document.getElementById("btn-logout").addEventListener("click", () => {
+  if (!window.confirm("이 기기에서 로그아웃할까요?")) return;
+  setToken("");
+  try { sessionStorage.clear(); } catch (e) {}
+  location.reload();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && getToken() && Date.now() - lastSyncAt > 60000) doRefreshWeb();
+});
+document.getElementById("login-form").addEventListener("submit", submitLogin);
+renderNav();
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => { try { navigator.serviceWorker.register("./sw.js").catch(() => {}); } catch (e) {} });
+}
+(async function init() {
+  if (getToken()) {
+    const form = document.getElementById("login-form");
+    if (form) form.classList.add("hidden");
+    const sub = document.getElementById("login-sub");
+    if (sub) sub.textContent = "운영보드를 불러오는 중...";
+    await bootLoad();
+  } else {
+    showLogin("");
+  }
+})();
+
+</script>
+</body>
+</html>
