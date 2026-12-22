@@ -194,6 +194,7 @@
   .rev-day { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 11px; min-height: 52px; font: inherit; color: var(--ink); cursor: pointer; box-shadow: var(--shadow); }
   .rev-day:active { filter: brightness(0.96); }
   .rev-day.today { border-color: var(--cal-today); box-shadow: inset 0 0 0 1px var(--cal-today); }
+  .rev-day.sel { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
   .rev-day-date { flex: 0 0 42px; text-align: center; line-height: 1.1; }
   .rev-day-date b { display: block; font-size: 17px; font-weight: 800; }
   .rev-day-date span { font-size: 10.5px; color: var(--muted); }
@@ -453,6 +454,22 @@
     table.tr-tbl tbody tr td { font-size: 10.5px; }
     table.tr-tbl tbody tr td::before { font-size: 9px; }
   }
+  @media (max-width: 560px) {
+    table.tr-tbl.cols-2 tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  /* ── 「월별 손익표」: 모바일은 지표별 카드형(2열)으로 바꿔 오른쪽 열 잘림 없음 ── */
+  .pnl-tbl th { white-space: nowrap; }
+  .pnl-tbl td.pnl-rowh { font-weight: 600; color: var(--ink); }
+  @media (max-width: 640px) {
+    table.pnl-tbl { display: block; width: 100%; white-space: normal; }
+    table.pnl-tbl thead { display: none; }
+    table.pnl-tbl tbody { display: flex; flex-direction: column; gap: 7px; padding: 10px; }
+    table.pnl-tbl tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-2); }
+    table.pnl-tbl tbody tr td { display: block; padding: 0; border: 0; min-width: 0; white-space: normal; font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }
+    table.pnl-tbl tbody tr td:first-child { grid-column: 1 / -1; font-size: 13px; font-weight: 800; padding-bottom: 5px; border-bottom: 1px solid var(--line); }
+    table.pnl-tbl tbody tr td[data-label]::before { content: attr(data-label); display: block; font-size: 10px; font-weight: 600; color: var(--muted); margin-bottom: 1px; }
+  }
 
   @media (max-width: 520px) {
     .eyebrow { display: none; }
@@ -611,6 +628,7 @@ let profitMode = ["exp", "daily"].indexOf(sessionStorage.getItem("ub_profitmode"
 if (sessionStorage.getItem("ub_tab") === "expenses") profitMode = "exp";
 let cleanView = sessionStorage.getItem("ub_cleanview") === "list" ? "list" : "cal";
 let revMonth = "";
+let revDay = "";          // 일별 수익에서 고른 날짜(YYYY-MM-DD)
 let todayRevMode = sessionStorage.getItem("ub_todayrev") === "month" ? "month" : "day";
 let todayRevDate = "";
 let todayRevMonth = "";
@@ -1047,6 +1065,101 @@ function shortSettlesOn(date) {
 function profitRowFor(ym) {
   return (DATA.profits || []).find(p => p.month === ym) || null;
 }
+/* 월별 수익에서 고를 수 있는 달(시트 「월별 수익」에 있는 달) */
+function profitMonths() {
+  return (DATA.profits || []).filter(x => x && validYm(x.month)).map(x => x.month).sort();
+}
+function clampProfitMonth(ym) {
+  const ms = profitMonths();
+  let m = validYm(ym) ? ym : curMonth();
+  if (ms.length) {
+    if (m < ms[0]) m = ms[0];
+    if (m > ms[ms.length - 1]) m = ms[ms.length - 1];
+  }
+  return m;
+}
+function integratedFor(ym) {
+  return (DATA.integrated || []).find(x => x && x.month === ym) || null;
+}
+/* 「보증금 관리」의 차감액(청소비·위약금) 중 반환일이 그 달인 금액 — 시트 「월별 손익표」 청소비·위약금 차감 수입과 같은 규칙 */
+function deductionInMonth(ym) {
+  let sum = 0;
+  (DATA.deposits || []).forEach(d => {
+    if (!d || String(d.retDate || "").slice(0, 7) !== ym) return;
+    const r = String(d.reason || "");
+    const dd = Number(d.deduct) || 0;
+    if (!dd) return;
+    if (r.indexOf("미청소 퇴실") >= 0 || r.indexOf("퇴실 청소비") >= 0 || r.indexOf("위약금") >= 0 || r.indexOf("미반환") >= 0) sum += dd;
+  });
+  return sum;
+}
+/* 선택한 달의 사업장별 손익 — 시트 「통합 수입」(+차감 수입) 기준.
+   통합 수입이 없으면 그 달이 조회월인 손익표(DATA.pnl)만 쓰고, 다른 달 숫자를 섞지 않는다. */
+function monthPnl(ym) {
+  const p = profitRowFor(ym);
+  const ig = integratedFor(ym);
+  const pnlRow = (DATA.pnl && DATA.pnl.month === ym) ? DATA.pnl : null;
+  const ded = deductionInMonth(ym);
+  const known = ym >= "2026-12";
+  if (ig) {
+    const dmSales = Number(ig.dmSales) || 0, ytSales = Number(ig.ytSales) || 0;
+    const urbanSales = Number(ig.urbanSales) || 0, totalSales = Number(ig.totalSales) || 0;
+    const dmExpense = Number(ig.dmExpense) || 0, ytExpense = Number(ig.ytExpense) || 0, urbanExpense = Number(ig.urbanExpense) || 0;
+    const totalProfit = Number(ig.totalProfit) || 0;
+    const totalExpense = totalSales + ded - totalProfit;
+    const commonExpense = totalExpense - dmExpense - ytExpense - urbanExpense;
+    const dmProfit = dmSales - dmExpense, ytProfit = ytSales - ytExpense;
+    const urbanProfit = urbanSales - urbanExpense + ded;
+    const urbanMargin = urbanSales ? Math.round((urbanProfit / urbanSales * 100) * 10) / 10 : null;
+    return {
+      ym: ym, has: true, source: "integrated", p: p, ig: ig, pnlRow: pnlRow,
+      dmSales: dmSales, ytSales: ytSales, urbanSales: urbanSales, totalSales: totalSales,
+      dmExpense: dmExpense, ytExpense: ytExpense, urbanExpense: urbanExpense, commonExpense: commonExpense, totalExpense: totalExpense,
+      dmProfit: dmProfit, ytProfit: ytProfit, urbanProfit: urbanProfit, commonProfit: -commonExpense, totalProfit: totalProfit,
+      dmMargin: ig.dmMargin == null ? null : ig.dmMargin,
+      ytMargin: ig.ytMargin == null ? null : ig.ytMargin,
+      urbanMargin: urbanMargin,
+      totalMargin: ig.totalMargin == null ? null : ig.totalMargin,
+      deduction: ded, known: known
+    };
+  }
+  if (pnlRow) {
+    const bb = pnlRow.byBiz || {};
+    const dm = bb.dongmyo || {}, yt = bb.yatap || {}, ur = bb.urban || {}, cm = bb.common || {}, tt = bb.total || {};
+    const dmExpense = Number(dm.expense) || 0, ytExpense = Number(yt.expense) || 0;
+    const urbanExpense = ur.expense != null ? Number(ur.expense) : (Number(pnlRow.expense) || 0);
+    const commonExpense = Number(cm.expense) || 0;
+    return {
+      ym: ym, has: true, source: "pnl", p: p, ig: null, pnlRow: pnlRow,
+      dmSales: Number(dm.sales) || 0, ytSales: Number(yt.sales) || 0,
+      urbanSales: ur.sales != null ? Number(ur.sales) : (Number(pnlRow.sales) || 0),
+      totalSales: tt.sales != null ? Number(tt.sales) : (Number(pnlRow.totalSales) || 0),
+      dmExpense: dmExpense, ytExpense: ytExpense, urbanExpense: urbanExpense, commonExpense: commonExpense,
+      totalExpense: tt.expense != null ? Number(tt.expense) : (dmExpense + ytExpense + urbanExpense + commonExpense),
+      dmProfit: Number(dm.profit) || 0, ytProfit: Number(yt.profit) || 0,
+      urbanProfit: ur.profit != null ? Number(ur.profit) : (Number(pnlRow.profit) || 0),
+      commonProfit: Number(cm.profit) || 0,
+      totalProfit: tt.profit != null ? Number(tt.profit) : (Number(pnlRow.totalProfit) || 0),
+      dmMargin: dm.margin == null ? null : dm.margin, ytMargin: yt.margin == null ? null : yt.margin,
+      urbanMargin: ur.margin == null ? null : ur.margin, totalMargin: tt.margin == null ? null : tt.margin,
+      deduction: pnlRow.deduction != null ? Number(pnlRow.deduction) : ded, known: known
+    };
+  }
+  if (p) {
+    const urbanSales = p.totalEst != null ? Number(p.totalEst) : null;
+    const urbanExpense = p.expense != null ? Number(p.expense) : null;
+    const urbanProfit = known && p.profit != null ? Number(p.profit) : null;
+    return {
+      ym: ym, has: true, source: "profits", p: p, ig: null, pnlRow: null,
+      dmSales: null, ytSales: null, urbanSales: urbanSales, totalSales: null,
+      dmExpense: null, ytExpense: null, urbanExpense: urbanExpense, commonExpense: null, totalExpense: null,
+      dmProfit: null, ytProfit: null, urbanProfit: urbanProfit, commonProfit: null, totalProfit: null,
+      dmMargin: null, ytMargin: null, urbanMargin: p.margin == null ? null : p.margin, totalMargin: null,
+      deduction: ded, known: known
+    };
+  }
+  return null;
+}
 function sumStayMap(map) {
   let a = 0, n = 0;
   Object.keys(map || {}).forEach(k => { a += map[k].amount || 0; n += (map[k].items || []).length; });
@@ -1472,11 +1585,28 @@ function calWindow(useClean) {
   const dates = useClean && CC.dates && CC.dates.length ? CC.dates : (C.dates || []);
   const n = dates.length;
   if (!n) return { dates, s: 0, win: [], empty: true };
-  const todayIdx = dates.indexOf(DATA.today);
-  const base = (todayIdx >= 0 ? todayIdx : 0) - 1;
-  const maxStart = Math.max(0, n - 14);
-  const s = Math.max(0, Math.min(maxStart, base + calStartOffset));
-  return { dates, s, win: dates.slice(s, s + 14), empty: false };
+  /* 기본은 시트가 내려주는 전체 날짜(쭉 보기) — 오늘 열은 화면 왼쪽 근처로 자동 스크롤해 보여준다 */
+  return { dates, s: 0, win: dates, empty: false };
+}
+/* 달력 가로 스크롤을 오늘 열이 보이게 맞춘다(첫 호실 열은 sticky라 그 너비만큼 띄움) */
+function scrollCalToToday(wrapSel) {
+  const wrap = (wrapSel ? document.querySelector(wrapSel) : null) || document.querySelector("#view .cal-wrap");
+  if (!wrap) return;
+  const th = wrap.querySelector("th.today-col");
+  if (!th) { wrap.scrollLeft = 0; return; }
+  const firstTh = wrap.querySelector("thead th");
+  const stickyW = firstTh ? firstTh.getBoundingClientRect().width : 46;
+  const wr = wrap.getBoundingClientRect();
+  const tr = th.getBoundingClientRect();
+  wrap.scrollLeft = Math.max(0, wrap.scrollLeft + (tr.left - wr.left) - stickyW - 2);
+}
+/* ◀ 7일 전 / 7일 후 ▶ — 전체 달력에서 좌우로 7일씩 스크롤 */
+function scrollCalByDays(days) {
+  const wrap = document.querySelector("#view .cal-wrap");
+  if (!wrap) return;
+  const ths = wrap.querySelectorAll("thead th");
+  const cw = ths.length > 1 ? ths[1].getBoundingClientRect().width : 44;
+  wrap.scrollLeft = Math.max(0, wrap.scrollLeft + days * (cw || 44));
 }
 function calHeaderHtml(win, firstLabel) {
   return `<th>${firstLabel || "호실"}</th>` + win.map(d => {
@@ -1491,7 +1621,7 @@ function calWindowBar(win) {
         <button class="chip" id="cal-prev">◀ 7일 전</button>
         <button class="chip" id="cal-now">오늘 기준</button>
         <button class="chip" id="cal-next">7일 후 ▶</button>
-        <span class="sec-note mono">${shortMD(win[0])} ~ ${shortMD(win[win.length - 1])}</span>
+        <span class="sec-note mono">${esc(win[0])} ~ ${esc(win[win.length - 1])}</span>
       </div>
       <div class="cal-tools">
         <button type="button" class="chip ${calFit ? "active" : ""}" id="cal-fit" aria-pressed="${calFit}">한눈에(20실)</button>
@@ -1633,11 +1763,8 @@ function srCalWindow() {
   const dates = srCalDates();
   const n = dates.length;
   if (!n) return { dates, s: 0, win: [], empty: true };
-  const todayIdx = dates.indexOf(DATA.today);
-  const base = (todayIdx >= 0 ? todayIdx : 0) - 1;
-  const maxStart = Math.max(0, n - 14);
-  const s = Math.max(0, Math.min(maxStart, base + srCalStartOffset));
-  return { dates, s, win: dates.slice(s, s + 14), empty: false };
+  /* 기본은 전체 날짜(쭉 보기) — 오늘 열은 자동 스크롤 */
+  return { dates, s: 0, win: dates, empty: false };
 }
 /* 단기임대 달력 색: 지난 이용·정산완료는 회색, 입실 전은 파랑, 투숙 중은 노랑(#FDE047) */
 function shortCalClass(s) {
@@ -1668,7 +1795,7 @@ function shortCalWindowBar(win) {
         <button type="button" class="chip" id="srcal-prev">◀ 7일 전</button>
         <button type="button" class="chip" id="srcal-now">오늘 기준</button>
         <button type="button" class="chip" id="srcal-next">7일 후 ▶</button>
-        <span class="sec-note mono">${shortMD(win[0])} ~ ${shortMD(win[win.length - 1])}</span>
+        <span class="sec-note mono">${esc(win[0])} ~ ${esc(win[win.length - 1])}</span>
       </div>
       <div class="cal-tools">
         <button type="button" class="chip ${srCalFit ? "active" : ""}" id="srcal-fit" aria-pressed="${srCalFit}">한눈에</button>
@@ -2898,95 +3025,150 @@ function renderExpenses() {
       <a class="btn-link primary" href="prompt:어반스테이 지출 시트에 새 지출을 등록해주세요. (날짜·항목·금액·내역·사업장 알려줄게)">지출 등록 요청</a>
     </div>`;
 }
-function renderProfitPnl() {
-  const k = DATA.kpis;
-  const s = k.stayu || {};
-  const p = DATA.pnl || null;
-  const mm = monthNum();
-  const cm = curMonth();
-  const cur = profitRowFor(cm);
-  const curTotal = cur && cur.totalEst != null ? cur.totalEst : (k.estSales || 0);
-  const curStay = cur ? (cur.staySales || 0) : 0;
-  const curRent = cur ? (cur.rentEst || 0) : 0;
-  const curExp = cur ? (cur.expense || 0) : (k.estExpense || 0);
-  const curProfit = cur ? (cur.profit || 0) : (k.estProfit || 0);
-  const curMargin = cur ? (cur.margin || 0) : (k.estMargin || 0);
-  let pnlHtml = "";
-  if (p && p.month) {
-    const mismatch = k.month && p.month !== k.month;
-    const bb = p.byBiz || {};
-    const bizCols = [
-      ["동묘 단기", bb.dongmyo],
-      ["야탑 단기", bb.yatap],
-      ["어반스테이", bb.urban || { sales: p.sales, expense: p.expense, profit: p.profit, margin: p.margin, deduction: p.deduction }],
-      ["공통", bb.common],
-      ["합계", bb.total || { sales: p.totalSales, profit: p.totalProfit }]
-    ];
-    pnlHtml = `
-    <div class="section">
-      <div class="sec-head"><h2 class="sec-title">월별 손익표 · 어반스테이 · 단기임대</h2><span class="sec-note mono">조회월 ${esc(p.month)}</span></div>
-      <div class="card table-wrap">
-        <table class="data-tbl">
-          <thead><tr><th>구분 (${esc(p.month)})</th>${bizCols.map(([l]) => `<th>${esc(l)}</th>`).join("")}</tr></thead>
-          <tbody>
-            <tr><td>이용기간 배분 예상 매출</td>${bizCols.map(([, v]) => `<td class="mono">${v && v.sales != null ? wonW(v.sales) : "–"}</td>`).join("")}</tr>
-            <tr><td>등록·예상 지출 합계 (운영비)</td>${bizCols.map(([, v]) => `<td class="mono">${v && v.expense != null ? wonW(v.expense) : "–"}</td>`).join("")}</tr>
-            <tr><td><b>예상 순수익</b></td>${bizCols.map(([, v]) => `<td class="mono"><b style="color:${v && v.profit >= 0 ? "var(--green)" : "var(--red)"}">${v && v.profit != null ? (v.profit >= 0 ? "+" : "") + wonW(v.profit) : "–"}</b></td>`).join("")}</tr>
-            <tr><td>예상 수익률</td>${bizCols.map(([, v]) => `<td class="mono">${v && v.marginRaw ? v.marginRaw : "–"}</td>`).join("")}</tr>
-            <tr><td>청소비·위약금 차감 수입</td>${bizCols.map(([, v]) => `<td class="mono">${v && v.deduction != null ? wonW(v.deduction) : "–"}</td>`).join("")}</tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="card" style="margin-top:10px">
-        <div class="pnl-grid">
-          <div class="pnl-tap tap-card" role="button" tabindex="0" data-detail="m_total" data-arg="${esc(p.month)}" aria-label="이용기간 배분 예상 매출 상세 보기"><div class="kpi-label">이용기간 배분 예상 매출</div><div class="kpi-val mono">${wonW(p.sales)}</div></div>
-          <div class="pnl-tap tap-card" role="button" tabindex="0" data-detail="m_exp" data-arg="${esc(p.month)}" aria-label="등록 및 예상 지출 합계 상세 보기"><div class="kpi-label">등록 및 예상 지출 합계</div><div class="kpi-val mono">${wonW(p.expense)}</div></div>
-          <div class="pnl-tap tap-card" role="button" tabindex="0" data-detail="pnl_deduction" data-arg="${esc(p.month)}" aria-label="청소비·위약금 차감 수입 상세 보기"><div class="kpi-label">청소비·위약금 차감 수입</div><div class="kpi-val mono">${wonW(p.deduction)}</div></div>
-          <div class="pnl-tap tap-card" role="button" tabindex="0" data-detail="m_profit" data-arg="${esc(p.month)}" aria-label="예상 순수익 상세 보기"><div class="kpi-label">예상 순수익</div><div class="kpi-val mono" style="color:${p.profit >= 0 ? "var(--green)" : "var(--red)"}">${p.profit >= 0 ? "+" : ""}${wonW(p.profit)}</div></div>
-        </div>
-        <div class="sec-note">예상 수익률 ${p.margin}% · 어반 예상 순수익 = 예상 매출 − 지출 합계 + 차감 수입 · 합계(전체 사업장) 예상 순수익 ${wonW(p.totalProfit)}</div>
-        ${mismatch ? `<div class="warn-note">시트 <b>월별 손익표</b> 조회월이 <b>${esc(p.month)}</b>로 되어 있어요(운영 대시보드 분석월은 ${esc(k.month)}). 시트에서 조회월을 ${esc(k.month)}로 바꾸면 ${mm}월 숫자가 그대로 여기 표시돼요.</div>` : ""}
-      </div>
-      <div class="card table-wrap" style="margin-top:10px">
-        <table class="data-tbl">
-          <thead><tr><th>구분</th><th>어반스테이</th><th>합계</th></tr></thead>
-          <tbody>
-            ${(p.items || []).map(it => `<tr>
-              <td>${esc(it.label)}</td>
-              <td class="mono">${esc(pnlCellText(it.raw, it.urban))}</td>
-              <td class="mono">${esc(pnlCellText(it.totalRaw, it.total))}</td>
-            </tr>`).join("")}
-          </tbody>
-        </table>
-      </div>
-    </div>`;
-  }
-
-  const profitRows = (DATA.profits || []).filter(p => p.month);
+/* ── 매출 탭 · 월 선택 줄 (월별·일별 공용 스타일) ── */
+function pnlMonthBar(ym, isCur, atMin, atMax) {
   return `
+    <div class="filters" style="margin-bottom:10px;align-items:center" role="group" aria-label="수익 월 선택">
+      <button type="button" class="chip" data-revmonth="-1"${atMin ? " disabled" : ""}>◀ 이전 달</button>
+      <b class="mono" style="font-size:14px">${esc(monthLabel(ym))}</b>
+      <button type="button" class="chip" data-revmonth="1"${atMax ? " disabled" : ""}>다음 달 ▶</button>
+      <button type="button" class="chip ${isCur ? "active" : ""}" data-revmonth="0">이번 달</button>
+    </div>`;
+}
+function pnlMoney(v, signed) {
+  if (v == null) return "–";
+  const n = Number(v) || 0;
+  return (signed && n >= 0 ? "+" : "") + wonW(n);
+}
+function pnlPct(v) { return v == null || v === "" ? "–" : `${v}%`; }
+
+function renderProfitPnl() {
+  const cm = curMonth();
+  const months = profitMonths();
+  const minM = months.length ? months[0] : "";
+  const maxM = months.length ? months[months.length - 1] : "";
+  const ym = clampProfitMonth(revMonth);
+  revMonth = ym;
+  if (revDay && revDay.slice(0, 7) !== ym) revDay = "";
+  const isCur = ym === cm;
+  const atMin = !!minM && ym <= minM;
+  const atMax = !!maxM && ym >= maxM;
+  const mmN = Number(ym.slice(5, 7)) || "";
+  const p = profitRowFor(ym);
+  const mp = monthPnl(ym);
+  const known = !!p && ym >= "2026-12";
+
+  const totalEst = p && p.totalEst != null ? p.totalEst : null;
+  const stay = p && p.staySales != null ? p.staySales : null;
+  const rent = p && p.rentEst != null ? p.rentEst : null;
+  const exp = p && p.expense != null ? p.expense : null;
+  const fixed = p && p.fixed != null ? p.fixed : 0;
+  const variable = p && p.variable != null ? p.variable : 0;
+  const profit = known && p && p.profit != null ? p.profit : null;
+  const margin = p && p.margin != null ? p.margin : null;
+  const totalProfit = mp ? mp.totalProfit : null;
+  const totalSales = mp ? mp.totalSales : null;
+  const dmSales = mp ? mp.dmSales : null;
+  const ytSales = mp ? mp.ytSales : null;
+
+  const profitCard = profit == null
+    ? `<div class="kpi-val mono" style="color:var(--muted)">–</div><div class="kpi-sub">${p ? "과거 월세 자료 미등록 · 2026-12부터 계산" : "시트에 이 달 데이터가 없어요"}</div>`
+    : `<div class="kpi-val mono" style="color:${profit >= 0 ? "var(--green)" : "var(--red)"}">${profit >= 0 ? "+" : ""}${wonW(profit)}</div><div class="kpi-sub">잠정 수익률 ${margin == null ? "–" : margin + "%"}</div>`;
+  const totalProfitColor = totalProfit == null ? "var(--muted)" : (totalProfit >= 0 ? "var(--green)" : "var(--red)");
+
+  const cols = mp ? [
+    ["동묘 단기", mp.dmSales, mp.dmExpense, mp.dmProfit, mp.dmMargin, 0],
+    ["야탑 단기", mp.ytSales, mp.ytExpense, mp.ytProfit, mp.ytMargin, 0],
+    ["어반스테이", mp.urbanSales, mp.urbanExpense, mp.urbanProfit, mp.urbanMargin, mp.deduction],
+    ["합계", mp.totalSales, mp.totalExpense, mp.totalProfit, mp.totalMargin, mp.deduction]
+  ] : ["동묘 단기", "야탑 단기", "어반스테이", "합계"].map(l => [l, null, null, null, null, null]);
+
+  const pnlTable = `
+    <div class="card table-wrap pnl-wrap">
+      <table class="data-tbl pnl-tbl">
+        <thead><tr><th>구분 (${esc(ym)})</th><th>동묘 단기</th><th>야탑 단기</th><th>어반스테이</th><th>합계</th></tr></thead>
+        <tbody>
+          <tr><td class="pnl-rowh">이용기간 배분 예상 매출</td>${cols.map(c => `<td class="mono" data-label="${esc(c[0])}">${pnlMoney(c[1])}</td>`).join("")}</tr>
+          <tr><td class="pnl-rowh">등록·예상 지출 합계 (운영비)</td>${cols.map(c => `<td class="mono" data-label="${esc(c[0])}">${pnlMoney(c[2])}</td>`).join("")}</tr>
+          <tr><td class="pnl-rowh"><b>예상 순수익</b></td>${cols.map(c => `<td class="mono" data-label="${esc(c[0])}"><b style="color:${c[3] == null ? "var(--muted)" : (c[3] >= 0 ? "var(--green)" : "var(--red)")}">${pnlMoney(c[3], true)}</b></td>`).join("")}</tr>
+          <tr><td class="pnl-rowh">예상 수익률</td>${cols.map(c => `<td class="mono" data-label="${esc(c[0])}">${pnlPct(c[4])}</td>`).join("")}</tr>
+          <tr><td class="pnl-rowh">청소비·위약금 차감 수입</td>${cols.map(c => `<td class="mono" data-label="${esc(c[0])}">${pnlMoney(c[5])}</td>`).join("")}</tr>
+        </tbody>
+      </table>
+    </div>`;
+
+  const pnlNotes = [];
+  if (mp && mp.source === "integrated") pnlNotes.push(`시트 「통합 수입」 기준 · 어반 예상 순수익 = 예상 매출 − 지출 합계 + 청소비·위약금 차감 수입`);
+  if (mp && mp.commonExpense) pnlNotes.push(`합계에는 공통 지출 ${wonW(mp.commonExpense)}이 포함돼 있어요`);
+  if (p && ym < "2026-12") pnlNotes.push(`과거 월세 자료가 등록되지 않아 어반 예상 순수익·수익률은 숙박 매출만 반영된 값이에요`);
+
+  const pnlCards = `
+    <div class="card" style="margin-top:10px">
+      <div class="pnl-grid">
+        <div class="pnl-tap tap-card" role="button" tabindex="0" data-detail="m_total" data-arg="${esc(ym)}" aria-label="이용기간 배분 예상 매출 상세 보기"><div class="kpi-label">이용기간 배분 예상 매출</div><div class="kpi-val mono">${mp && mp.urbanSales != null ? wonW(mp.urbanSales) : "–"}</div></div>
+        <div class="pnl-tap tap-card" role="button" tabindex="0" data-detail="m_exp" data-arg="${esc(ym)}" aria-label="등록 및 예상 지출 합계 상세 보기"><div class="kpi-label">등록 및 예상 지출 합계</div><div class="kpi-val mono">${mp && mp.urbanExpense != null ? wonW(mp.urbanExpense) : "–"}</div></div>
+        <div class="pnl-tap tap-card" role="button" tabindex="0" data-detail="pnl_deduction" data-arg="${esc(ym)}" aria-label="청소비·위약금 차감 수입 상세 보기"><div class="kpi-label">청소비·위약금 차감 수입</div><div class="kpi-val mono">${mp && mp.deduction != null ? wonW(mp.deduction) : "–"}</div></div>
+        <div class="pnl-tap tap-card" role="button" tabindex="0" data-detail="m_profit" data-arg="${esc(ym)}" aria-label="예상 순수익 상세 보기"><div class="kpi-label">예상 순수익</div><div class="kpi-val mono" style="color:${mp && mp.urbanProfit != null ? (mp.urbanProfit >= 0 ? "var(--green)" : "var(--red)") : "var(--muted)"}">${mp ? pnlMoney(mp.urbanProfit, true) : "–"}</div></div>
+      </div>
+      <div class="sec-note">예상 수익률 ${mp ? pnlPct(mp.urbanMargin) : "–"} · 어반 예상 순수익 = 예상 매출 − 지출 합계 + 차감 수입 · 합계(전체 사업장) 예상 순수익 ${mp ? pnlMoney(mp.totalProfit, true) : "–"}</div>
+    </div>`;
+
+  const itemRows = mp && mp.pnlRow ? (mp.pnlRow.items || []) : [];
+  const itemTable = itemRows.length
+    ? `<div class="section" style="margin-top:12px">
+        <div class="sec-head"><h2 class="sec-title">월별 손익표 항목별 · 어반스테이</h2><span class="sec-note mono">조회월 ${esc(mp.pnlRow.month)}</span></div>
+        <div class="card table-wrap">
+          <table class="data-tbl tr-tbl cols-2">
+            <thead><tr><th>구분</th><th>어반스테이</th><th>합계</th></tr></thead>
+            <tbody>
+              ${itemRows.map(it => `<tr>
+                <td>${esc(it.label)}</td>
+                <td class="mono" data-label="어반스테이">${esc(pnlCellText(it.raw, it.urban))}</td>
+                <td class="mono" data-label="합계">${esc(pnlCellText(it.totalRaw, it.total))}</td>
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+        <div class="sec-note" style="margin-top:6px">시트 「월별 손익표」의 조회월이 ${esc(mp.pnlRow.month)}일 때의 항목별 분해예요. 다른 달은 시트에서 조회월을 바꾸면 볼 수 있어요.</div>
+      </div>`
+    : `<div class="card" style="margin-top:10px"><div class="sec-note">이 달의 월세·청소비 등 항목별 지출 분해는 시트 「월별 손익표」 조회월을 ${esc(ym)}로 바꾸면 볼 수 있어요. 위 손익표는 시트 「통합 수입」 기준이에요.</div></div>`;
+
+  const profitRows = (DATA.profits || []).filter(x => x && x.month);
+  return `
+    ${pnlMonthBar(ym, isCur, atMin, atMax)}
     <div class="kpi-grid">
-      <div class="kpi tap-card" role="button" tabindex="0" data-detail="m_total" data-arg="${esc(cm)}" aria-label="${mm}월 합산 예정 수입 상세 보기"><div class="kpi-label">${mm}월 합산 예정 수입</div><div class="kpi-val mono">${wonW(curTotal)}</div><div class="kpi-sub">일할 숙박 ${wonW(curStay)} · 월세 예정 ${wonW(curRent)}</div></div>
-      <div class="kpi tap-card" role="button" tabindex="0" data-detail="m_exp" data-arg="${esc(cm)}" aria-label="${mm}월 운영비 상세 보기"><div class="kpi-label">${mm}월 운영비</div><div class="kpi-val mono">${wonW(curExp)}</div><div class="kpi-sub">고정비 ${wonW(cur ? (cur.fixed || 0) : 0)} · 변동비 ${wonW(cur ? (cur.variable || 0) : 0)}</div></div>
-      <div class="kpi tap-card" role="button" tabindex="0" data-detail="m_profit" data-arg="${esc(cm)}" aria-label="${mm}월 잠정 순수익 상세 보기"><div class="kpi-label">${mm}월 잠정 순수익</div><div class="kpi-val mono" style="color:${curProfit >= 0 ? "var(--green)" : "var(--red)"}">${curProfit >= 0 ? "+" : ""}${wonW(curProfit)}</div><div class="kpi-sub">잠정 수익률 ${curMargin}%</div></div>
-      <div class="kpi tap-card" role="button" tabindex="0" data-detail="stayu_profit" data-arg="${esc(cm)}" aria-label="Stay:U 합계 잠정 순수익 상세 보기"><div class="kpi-label">Stay:U 합계 잠정 순수익</div><div class="kpi-val mono" style="color:${(s.profitTotal || 0) >= 0 ? "var(--green)" : "var(--red)"}">${(s.profitTotal || 0) >= 0 ? "+" : ""}${wonW(s.profitTotal || 0)}</div><div class="kpi-sub">예정 매출 ${wonW(s.total || 0)} · 동묘 ${wonW(s.dongmyo || 0)} · 야탑 ${wonW(s.yatap || 0)}</div></div>
+      <div class="kpi tap-card" role="button" tabindex="0" data-detail="m_total" data-arg="${esc(ym)}" aria-label="${mmN}월 합산 예정 수입 상세 보기"><div class="kpi-label">${mmN}월 합산 예정 수입</div><div class="kpi-val mono">${totalEst == null ? "–" : wonW(totalEst)}</div><div class="kpi-sub">일할 숙박 ${stay == null ? "–" : wonW(stay)} · 월세 예정 ${rent == null ? "–" : wonW(rent)}</div></div>
+      <div class="kpi tap-card" role="button" tabindex="0" data-detail="m_exp" data-arg="${esc(ym)}" aria-label="${mmN}월 운영비 상세 보기"><div class="kpi-label">${mmN}월 운영비</div><div class="kpi-val mono">${exp == null ? "–" : wonW(exp)}</div><div class="kpi-sub">고정비 ${wonW(fixed)} · 변동비 ${wonW(variable)}</div></div>
+      <div class="kpi tap-card" role="button" tabindex="0" data-detail="m_profit" data-arg="${esc(ym)}" aria-label="${mmN}월 잠정 순수익 상세 보기"><div class="kpi-label">${mmN}월 잠정 순수익</div>${profitCard}</div>
+      <div class="kpi tap-card" role="button" tabindex="0" data-detail="stayu_profit" data-arg="${esc(ym)}" aria-label="Stay:U 합계 잠정 순수익 상세 보기"><div class="kpi-label">Stay:U 합계 잠정 순수익</div><div class="kpi-val mono" style="color:${totalProfitColor}">${mp ? pnlMoney(totalProfit, true) : "–"}</div><div class="kpi-sub">예정 매출 ${totalSales == null ? "–" : wonW(totalSales)} · 동묘 ${dmSales == null ? "–" : wonW(dmSales)} · 야탑 ${ytSales == null ? "–" : wonW(ytSales)}</div></div>
     </div>
-    ${pnlHtml}
+    ${p && p.note ? `<div class="sec-note" style="margin:-6px 0 10px">시트 메모: ${esc(p.note)}</div>` : ""}
     <div class="section">
-      <div class="sec-head"><h2 class="sec-title">월별 수익</h2><span class="sec-note">시트 「월별 수익」 탭 · 어반스테이</span></div>
+      <div class="sec-head"><h2 class="sec-title">월별 손익표 · 어반스테이 · 단기임대</h2><span class="sec-note mono">조회월 ${esc(ym)}</span></div>
+      ${pnlTable}
+      ${pnlNotes.length ? `<div class="sec-note" style="margin-top:6px">${pnlNotes.join(" · ")}</div>` : ""}
+      ${pnlCards}
+      ${itemTable}
+    </div>
+    <div class="section">
+      <div class="sec-head"><h2 class="sec-title">월별 수익</h2><span class="sec-note">시트 「월별 수익」 탭 · 어반스테이 · 행을 누르면 그 달로 이동</span></div>
       <div class="card table-wrap">
         <table class="data-tbl tr-tbl">
           <thead><tr><th>월</th><th>일할 숙박</th><th>월세 예정</th><th>합산 예정 수입</th><th>운영비</th><th>순수익</th><th>수익률</th><th>가동률</th></tr></thead>
           <tbody>
-            ${profitRows.map(p => `<tr>
-              <td class="mono" data-label="월"><b>${esc(p.month)}</b></td>
-              <td class="mono" data-label="일할 숙박">${wonW(p.staySales)}</td>
-              <td class="mono" data-label="월세 예정">${wonW(p.rentEst)}</td>
-              <td class="mono" data-label="합산 예정 수입">${wonW(p.totalEst)}</td>
-              <td class="mono" data-label="운영비">${wonW(p.expense)}<div class="sec-note" style="font-size:10px;line-height:1.2">고정 ${won(p.fixed || 0)} · 변동 ${won(p.variable || 0)}</div></td>
-              <td class="mono" data-label="순수익" style="color:${p.profit >= 0 ? "var(--green)" : "var(--red)"}">${p.month < "2026-12" ? "–" : (p.profit >= 0 ? "+" : "") + wonW(p.profit)}</td>
-              <td class="mono" data-label="수익률">${p.month < "2026-12" || !p.margin ? "–" : p.margin + "%"}</td>
-              <td class="mono" data-label="가동률">${p.occRate}%</td>
-            </tr>`).join("")}
+            ${profitRows.map(r => {
+              const sel = r.month === ym;
+              return `<tr class="tr-month-row${sel ? " sel" : ""}" data-pnlrow="${esc(r.month)}" tabindex="0" role="button" aria-pressed="${sel}" aria-label="${esc(monthLabel(r.month))} 수익 보기">
+              <td class="mono" data-label="월"><b>${esc(r.month)}</b></td>
+              <td class="mono" data-label="일할 숙박">${wonW(r.staySales)}</td>
+              <td class="mono" data-label="월세 예정">${wonW(r.rentEst)}</td>
+              <td class="mono" data-label="합산 예정 수입">${wonW(r.totalEst)}</td>
+              <td class="mono" data-label="운영비">${wonW(r.expense)}<div class="sec-note" style="font-size:10px;line-height:1.2">고정 ${won(r.fixed || 0)} · 변동 ${won(r.variable || 0)}</div></td>
+              <td class="mono" data-label="순수익" style="color:${r.profit >= 0 ? "var(--green)" : "var(--red)"}">${r.month < "2026-12" ? "–" : (r.profit >= 0 ? "+" : "") + wonW(r.profit)}</td>
+              <td class="mono" data-label="수익률">${r.month < "2026-12" || !r.margin ? "–" : r.margin + "%"}</td>
+              <td class="mono" data-label="가동률">${r.occRate}%</td>
+            </tr>`;
+            }).join("")}
           </tbody>
         </table>
       </div>
@@ -2997,6 +3179,7 @@ function renderProfitPnl() {
 function renderProfitDaily() {
   const ym = validYm(revMonth) ? revMonth : curMonth();
   revMonth = ym;
+  if (revDay && revDay.slice(0, 7) !== ym) revDay = "";
   const stayMap = stayAllocationInMonth(ym);
   const depMap = depositsInMonth(ym);
   const ss = sumStayMap(stayMap);
@@ -3006,6 +3189,7 @@ function renderProfitDaily() {
   const mmN = Number(ym.slice(5, 7));
   const isCur = ym === curMonth();
   const missingDep = !(DATA.actualDeposits && DATA.actualDeposits.length);
+  const pickDate = (/^\d{4}-\d{2}-\d{2}$/.test(revDay) && revDay.slice(0, 7) === ym) ? revDay : (isCur ? DATA.today : `${ym}-01`);
   const days = [];
   for (let i = 1; i <= nDays; i++) {
     const dt = `${ym}-${String(i).padStart(2, "0")}`;
@@ -3014,11 +3198,12 @@ function renderProfitDaily() {
     days.push({ date: dt, stay: st ? st.amount : 0, stayCount: st ? st.items.length : 0, fee: dp ? dp.fee : 0, deposit: dp ? dp.deposit : 0, total: dp ? dp.total : 0, count: dp ? dp.count : 0 });
   }
   return `
-    <div class="filters" style="margin-top:10px;align-items:center">
-      <button type="button" class="chip" data-revmonth="-1">◀ 이전 달</button>
-      <b class="mono" style="font-size:14px">${esc(monthLabel(ym))}</b>
-      <button type="button" class="chip" data-revmonth="1">다음 달 ▶</button>
-      <button type="button" class="chip ${isCur ? "active" : ""}" data-revmonth="0">이번 달</button>
+    ${pnlMonthBar(ym, isCur, false, false)}
+    <div class="filters" style="margin-bottom:10px;align-items:center" role="group" aria-label="날짜로 바로 이동">
+      <button type="button" class="chip" data-revdaynav="-1">◀ 전날</button>
+      <input type="date" id="rev-date-pick" class="tr-dateinp mono" value="${esc(pickDate)}" aria-label="날짜 직접 선택" />
+      <button type="button" class="chip" data-revdaynav="1">다음 날 ▶</button>
+      <button type="button" class="chip ${revDay === DATA.today ? "active" : ""}" data-revdaynav="0">오늘</button>
     </div>
     <div class="kpi-grid">
       <div class="kpi tap-card" role="button" tabindex="0" data-detail="m_stay" data-arg="${esc(ym)}" aria-label="${mmN}월 일할 숙박 매출 상세 보기"><div class="kpi-label">${mmN}월 일할 숙박 매출</div><div class="kpi-val mono" style="color:var(--green)">${wonW(Math.round(ss.amount))}</div><div class="kpi-sub">예약원장 이용일 배분 · ${ss.count}건${p && p.staySales != null ? ` · 월별 수익 ${wonW(p.staySales)}` : ""}</div></div>
@@ -3029,7 +3214,7 @@ function renderProfitDaily() {
     ${missingDep ? `<div class="warn-note">시트 「어반 실제 입금」 데이터를 불러오지 못했어요. 새로고침을 눌러 주세요.</div>` : ""}
     <div class="sec-head"><h2 class="sec-title">일별 수익 · ${esc(monthLabel(ym))}</h2><span class="sec-note">날짜를 누르면 그날 입금·숙박 내역</span></div>
     <div class="rev-day-list">
-      ${days.map(d => `<button type="button" class="rev-day ${d.date === DATA.today ? "today" : ""}" data-revday="${esc(d.date)}">
+      ${days.map(d => `<button type="button" class="rev-day ${d.date === DATA.today ? "today" : ""} ${d.date === revDay ? "sel" : ""}" data-revday="${esc(d.date)}">
         <span class="rev-day-date"><b class="mono">${Number(d.date.slice(8, 10))}</b><span>${wdOf(d.date)}</span></span>
         <span class="rev-day-nums">
           <span><span class="k">일할 숙박</span><span class="v green mono">${wonW(Math.round(d.stay))}</span></span>
@@ -3566,6 +3751,10 @@ function openRevDayModal(date) {
   document.getElementById("rd-close").addEventListener("click", closeModal);
   document.getElementById("rd-bg").addEventListener("click", e => { if (e.target.id === "rd-bg") closeModal(); });
 }
+function scrollRevDay(date) {
+  const el = document.querySelector(`#view [data-revday="${date}"]`);
+  if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: "center" }); } catch (e) { /* ignore */ } }
+}
 
 /* ══════════ 요약 카드 → 상세 내역 모달 ══════════ */
 const PNL_SUMMARY_LABELS = ["이용기간 배분 예상 매출", "등록 및 예상 지출 합계", "예상 순수익", "예상 수익률", "청소비·위약금 차감 수입"];
@@ -3748,6 +3937,7 @@ function openDetailModal(kind, arg, focus) {
       + `<div class="sec-note m-foot">시트 「어반 실제 입금」 입금일 기준 · 보증금은 수익이 아니에요.</div>`;
   } else if (kind === "m_exp") {
     const p = profitRowFor(ym);
+    const mp = monthPnl(ym);
     const exp = p && p.expense != null ? p.expense : 0;
     const fixed = p && p.fixed != null ? p.fixed : 0;
     const variable = p && p.variable != null ? p.variable : 0;
@@ -3755,23 +3945,33 @@ function openDetailModal(kind, arg, focus) {
     const exItems = pnlRow ? (pnlRow.items || []).filter(it => PNL_SUMMARY_LABELS.indexOf(it.label) < 0 && Number(it.urban) > 0) : [];
     const expRows = (DATA.expenses || []).filter(e => String(e.date || "").startsWith(ym) && e.biz === "어반").sort((a, b) => String(b.date).localeCompare(String(a.date)) || (Number(b.amount) || 0) - (Number(a.amount) || 0));
     const regSum = expRows.reduce((a, b) => a + (Number(b.amount) || 0), 0);
+    const bizExp = mp && mp.source === "integrated"
+      ? dSection(`사업장별 지출 (시트 「통합 수입」 · ${esc(ym)})`, dList(
+          dItem("동묘 단기", "동묘 확인 지출", wonW(mp.dmExpense || 0))
+          + dItem("야탑 단기", "야탑 확인 지출", wonW(mp.ytExpense || 0))
+          + dItem("어반스테이", "어반 확인 지출", wonW(mp.urbanExpense || 0))
+          + (mp.commonExpense ? dItem("공통", "공통 지출", wonW(mp.commonExpense)) : "")
+          + `<div class="d-total"><span>등록·예상 지출 합계</span><span class="mono">${wonW(mp.totalExpense || 0)}</span></div>`))
+      : "";
     title = `${monthLabel(ym)} 운영비`;
-    sub = "시트 「월별 수익」 · 「월별 손익표」 · 「지출」";
+    sub = "시트 「월별 수익」 · 「월별 손익표」 · 「지출」 · 「통합 수입」";
     body = `<div class="dialog-tags">${dBadge("b-gray", `운영비 ${wonW(exp)}`)}${dBadge("b-gray", `고정비 ${wonW(fixed)}`)}${dBadge("b-gray", `변동비 ${wonW(variable)}`)}</div>`
       + `<div class="calc-box">${calcRow("고정비", wonW(fixed))}${calcRow("+ 변동비", "+" + wonW(variable))}${calcRow("= 운영비", wonW(exp), "total")}<div class="calc-formula">${wonW(fixed)} + ${wonW(variable)} = ${wonW(exp)}</div></div>`
-      + (pnlRow ? dSection(`월별 손익표 항목별 (어반스테이 · ${esc(pnlRow.month)})`, dList(exItems.map(it => dItem(esc(it.label), it.label === "세금·공과금" ? "공과금 200만 원 예상 상한 보정 포함" : "", wonW(it.urban))).join("") ) + `<div class="d-total"><span>등록·예상 지출 합계</span><span class="mono">${wonW(pnlRow.expense)}</span></div>`) : "")
+      + bizExp
+      + (pnlRow ? dSection(`월별 손익표 항목별 (어반스테이 · ${esc(pnlRow.month)})`, dList(exItems.map(it => dItem(esc(it.label), it.label === "세금·공과금" ? "공과금 200만 원 예상 상한 보정 포함" : "", wonW(it.urban))).join("") ) + `<div class="d-total"><span>등록·예상 지출 합계</span><span class="mono">${wonW(pnlRow.expense)}</span></div>`) : `<div class="sec-note" style="margin-top:8px">이 달의 월세·청소비 등 항목별 지출 분해는 시트 「월별 손익표」 조회월을 ${esc(ym)}로 바꾸면 볼 수 있어요.</div>`)
       + dSection(`「지출」 시트 등록분 (어반 · ${expRows.length}건 · ${wonW(regSum)})`, dList(expRows.map(e => dItem(`${esc(e.category || "-")} <span class="badge b-gray">${esc(e.costType || "-")}</span>`, `<span class="mono">${esc(e.date || "-")}</span>${e.memo ? " · " + esc(e.memo) : ""}${e.vendor ? " · " + esc(e.vendor) : ""}`, wonW(e.amount))).join("")), "이 달 지출 시트에 어반 등록분이 없어요.")
       + (exp > 0 && Math.abs(exp - regSum) >= 1 ? `<div class="warn-note">「지출」 시트 어반 등록분 합계 ${wonW(regSum)}과 운영비 ${wonW(exp)}의 차이 ${wonW(Math.abs(exp - regSum))}은 월별 손익표에 예상으로 잡힌 항목(청소비·공과금 보정·기타 등)이거나 아직 등록되지 않은 지출이에요.</div>` : "")
       + `<div class="sec-note m-foot">운영비 = 고정비 + 변동비 (시트 「월별 수익」 기준 · 공과금 200만 원 예상 상한 보정 포함) · 「지출」 시트는 최근 40건 기준이에요.</div>`;
   } else if (kind === "m_profit") {
     const p = profitRowFor(ym);
+    const mp = monthPnl(ym);
     const known = !!p && ym >= "2026-12";
     const totalEst = p && p.totalEst != null ? p.totalEst : 0;
     const exp = p && p.expense != null ? p.expense : 0;
     const profit = known && p.profit != null ? p.profit : 0;
     const margin = p && p.margin != null ? p.margin : 0;
     const pnlRow = pnl && pnl.month === ym ? pnl : null;
-    const ded = pnlRow ? (pnlRow.deduction || 0) : 0;
+    const ded = mp ? (mp.deduction || 0) : 0;
     const marginCalc = totalEst ? (profit / totalEst * 100) : 0;
     title = `${monthLabel(ym)} 잠정 순수익`;
     sub = `시트 「월별 수익」 · ${ym >= "2026-12" ? "잠정 계산" : "과거 월세 자료 미등록"}`;
@@ -3790,30 +3990,37 @@ function openDetailModal(kind, arg, focus) {
         + `<div class="d-jump"><button type="button" class="chip" data-detail-open="m_total" data-arg="${esc(ym)}">합산 예정 수입 내역</button><button type="button" class="chip" data-detail-open="m_exp" data-arg="${esc(ym)}">운영비 내역</button></div>`;
     }
   } else if (kind === "stayu_profit") {
-    const s = k.stayu || {};
-    const bb = pnl && pnl.byBiz ? pnl.byBiz : null;
-    title = "Stay:U 합계 잠정 순수익";
-    sub = "운영 대시보드 · 월별 손익표 전체 사업장";
-    body = `<div class="dialog-tags">${dBadge((s.profitTotal || 0) >= 0 ? "b-green" : "b-red", `${(s.profitTotal || 0) >= 0 ? "+" : ""}${wonW(s.profitTotal || 0)}`)}${dBadge("b-gray", `예정 매출 ${wonW(s.total || 0)}`)}${dBadge("b-gray", `어반 ${wonW(s.urban || 0)}`)}</div>`;
-    if (bb) {
-      const list = [["동묘 단기", bb.dongmyo], ["야탑 단기", bb.yatap], ["어반스테이", bb.urban], ["공통", bb.common], ["합계", bb.total]].filter(x => x[1]);
-      const t = bb.total || {};
-      body += dSection("사업장별 (월별 손익표)", dList(list.map(([label, v]) => dItem(esc(label), `매출 ${wonW(v.sales || 0)} · 운영비 ${wonW(v.expense || 0)}${v.deduction ? ` · 차감 수입 ${wonW(v.deduction)}` : ""}${v.marginRaw ? ` · 수익률 ${esc(v.marginRaw)}` : ""}`, `${(v.profit || 0) >= 0 ? "+" : ""}${wonW(v.profit || 0)}`)).join("") ) + (t.profit != null ? `<div class="d-total"><span>합계 예상 순수익</span><span class="mono">${(t.profit >= 0 ? "+" : "") + wonW(t.profit)}</span></div>` : ""));
-      body += `<div class="calc-box">${calcRow("예정 매출 합계", wonW(t.sales || s.total || 0))}${calcRow("− 운영비 합계", "−" + wonW(t.expense || 0))}${t.deduction ? calcRow("+ 청소비·위약금 차감 수입", "+" + wonW(t.deduction)) : ""}${calcRow("= 잠정 순수익 합계", `${(t.profit || 0) >= 0 ? "+" : ""}${wonW(t.profit || 0)}`, "total")}</div>`;
-      if (pnl.note) body += `<div class="sec-note m-foot">시트 메모: ${esc(pnl.note)}</div>`;
-      body += `<div class="d-jump"><button type="button" class="chip" data-detail-open="m_profit" data-arg="${esc(pnl.month || curMonth())}">어반 잠정 순수익 내역</button><button type="button" class="chip" data-detail-open="m_total" data-arg="${esc(pnl.month || curMonth())}">어반 합산 예정 수입</button></div>`;
+    const mp = monthPnl(ym);
+    title = `${monthLabel(ym)} Stay:U 합계 잠정 순수익`;
+    sub = "시트 「통합 수입」 · 「월별 손익표」 전체 사업장";
+    if (mp) {
+      const list = [
+        ["동묘 단기", mp.dmSales, mp.dmExpense, mp.dmProfit, mp.dmMargin, 0],
+        ["야탑 단기", mp.ytSales, mp.ytExpense, mp.ytProfit, mp.ytMargin, 0],
+        ["어반스테이", mp.urbanSales, mp.urbanExpense, mp.urbanProfit, mp.urbanMargin, mp.deduction],
+        ["공통", null, mp.commonExpense, mp.commonProfit, null, null],
+        ["합계", mp.totalSales, mp.totalExpense, mp.totalProfit, mp.totalMargin, mp.deduction]
+      ];
+      body = `<div class="dialog-tags">${dBadge((mp.totalProfit || 0) >= 0 ? "b-green" : "b-red", `${(mp.totalProfit || 0) >= 0 ? "+" : ""}${wonW(mp.totalProfit || 0)}`)}${dBadge("b-gray", `예정 매출 ${wonW(mp.totalSales || 0)}`)}${dBadge("b-gray", `어반 ${wonW(mp.urbanSales || 0)}`)}</div>`
+        + dSection("사업장별 (월별 손익표)", dList(list.map(([label, sales, expense, profit, margin, ded]) => dItem(esc(label),
+            `${sales != null ? `매출 ${wonW(sales)} · ` : ""}${expense != null ? `운영비 ${wonW(expense)}` : ""}${ded ? ` · 차감 수입 ${wonW(ded)}` : ""}${margin != null ? ` · 수익률 ${margin}%` : ""}`,
+            pnlMoney(profit, true))).join("")
+          + `<div class="d-total"><span>합계 예상 순수익</span><span class="mono">${pnlMoney(mp.totalProfit, true)}</span></div>`))
+        + `<div class="calc-box">${calcRow("예정 매출 합계", wonW(mp.totalSales || 0))}${calcRow("− 운영비 합계", "−" + wonW(mp.totalExpense || 0))}${mp.deduction ? calcRow("+ 청소비·위약금 차감 수입", "+" + wonW(mp.deduction)) : ""}${calcRow("= 잠정 순수익 합계", pnlMoney(mp.totalProfit, true), "total")}<div class="calc-formula">${wonW(mp.totalSales || 0)} − ${wonW(mp.totalExpense || 0)}${mp.deduction ? ` + ${wonW(mp.deduction)}` : ""} = ${wonW(mp.totalProfit || 0)}</div></div>`
+        + (mp.ig && mp.ig.note ? `<div class="sec-note m-foot">시트 메모: ${esc(mp.ig.note)}</div>` : "")
+        + `<div class="d-jump"><button type="button" class="chip" data-detail-open="m_profit" data-arg="${esc(ym)}">어반 잠정 순수익 내역</button><button type="button" class="chip" data-detail-open="m_total" data-arg="${esc(ym)}">어반 합산 예정 수입</button></div>`;
     } else {
-      body += dSection("사업장별", dList(dItem("동묘", "", wonW(s.dongmyo || 0)) + dItem("야탑", "", wonW(s.yatap || 0)) + dItem("어반스테이", "", wonW(s.urban || 0))), "시트 데이터가 없어요.");
+      body = `<div class="warn-note">${esc(ym)}의 사업장별 손익 데이터가 없어요.</div>`;
     }
   } else if (kind === "pnl_deduction") {
-    const m = validYm(arg) ? arg : ((pnl && pnl.month) || curMonth());
-    const pnlRow = pnl || null;
-    const ded = pnlRow ? (pnlRow.deduction || 0) : 0;
+    const m = validYm(arg) ? arg : curMonth();
+    const mp = monthPnl(m);
+    const ded = mp ? (mp.deduction || 0) : 0;
     title = `${monthLabel(m)} 청소비·위약금 차감 수입`;
-    sub = "시트 「월별 손익표」 어반스테이";
-    body = pnlRow
+    sub = "시트 「월별 손익표」 어반스테이 · 「보증금 관리」";
+    body = mp
       ? `<div class="dialog-tags">${dBadge("b-green", `차감 수입 ${wonW(ded)}`)}</div>`
-        + `<div class="calc-box">${calcRow("예상 매출", wonW(pnlRow.sales || 0))}${calcRow("− 등록·예상 지출 합계", "−" + wonW(pnlRow.expense || 0))}${calcRow("+ 청소비·위약금 차감 수입", "+" + wonW(ded))}${calcRow("= 예상 순수익", `${(pnlRow.profit || 0) >= 0 ? "+" : ""}${wonW(pnlRow.profit || 0)}`, "total")}<div class="calc-formula">${wonW(pnlRow.sales || 0)} − ${wonW(pnlRow.expense || 0)} + ${wonW(ded)} = ${wonW(pnlRow.profit || 0)}</div></div>`
+        + `<div class="calc-box">${calcRow("예상 매출", wonW(mp.urbanSales || 0))}${calcRow("− 등록·예상 지출 합계", "−" + wonW(mp.urbanExpense || 0))}${calcRow("+ 청소비·위약금 차감 수입", "+" + wonW(ded))}${calcRow("= 예상 순수익", pnlMoney(mp.urbanProfit, true), "total")}<div class="calc-formula">${wonW(mp.urbanSales || 0)} − ${wonW(mp.urbanExpense || 0)} + ${wonW(ded)} = ${wonW(mp.urbanProfit || 0)}</div></div>`
         + `<div class="sec-note m-foot">청소비·위약금 차감 수입은 시트 「월별 손익표」에서 어반 예상 순수익에 더해지는 항목이에요 · 세부 항목은 시트 손익표에서 확인해 주세요.</div>`
         + `<div class="d-jump"><button type="button" class="chip" data-detail-open="m_profit" data-arg="${esc(m)}">잠정 순수익 내역</button><button type="button" class="chip" data-detail-open="m_exp" data-arg="${esc(m)}">운영비 내역</button></div>`
       : `<div class="d-empty">시트 손익표 데이터가 없어요.</div>`;
@@ -4026,11 +4233,43 @@ function renderView() {
   }));
   v.querySelectorAll("[data-revmonth]").forEach(b => b.addEventListener("click", () => {
     const k = b.dataset.revmonth;
-    const cur = validYm(revMonth) ? revMonth : curMonth();
-    revMonth = k === "0" ? curMonth() : shiftMonth(cur, Number(k) >= 0 ? 1 : -1);
+    const cur = clampProfitMonth(revMonth);
+    const next = k === "0" ? curMonth() : shiftMonth(cur, Number(k) >= 0 ? 1 : -1);
+    revMonth = profitMode === "daily" ? next : clampProfitMonth(next);
+    if (revDay && revDay.slice(0, 7) !== revMonth) revDay = "";
     renderView();
   }));
-  v.querySelectorAll("[data-revday]").forEach(b => b.addEventListener("click", () => openRevDayModal(b.dataset.revday)));
+  v.querySelectorAll("[data-revdaynav]").forEach(b => b.addEventListener("click", () => {
+    const k = b.dataset.revdaynav;
+    const ymNow = validYm(revMonth) ? revMonth : curMonth();
+    const base = (/^\d{4}-\d{2}-\d{2}$/.test(revDay) && revDay.slice(0, 7) === ymNow) ? revDay : (ymNow === curMonth() ? DATA.today : `${ymNow}-01`);
+    const d = k === "0" ? DATA.today : addDays(base, Number(k) >= 0 ? 1 : -1);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+    revDay = d; revMonth = d.slice(0, 7);
+    renderView();
+    scrollRevDay(d);
+  }));
+  const revDatePick = document.getElementById("rev-date-pick");
+  if (revDatePick) revDatePick.addEventListener("change", () => {
+    const d = revDatePick.value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+    revDay = d; revMonth = d.slice(0, 7);
+    renderView();
+    scrollRevDay(d);
+    openRevDayModal(d);
+  });
+  v.querySelectorAll("[data-revday]").forEach(b => b.addEventListener("click", () => {
+    const d = b.dataset.revday;
+    revDay = d; revMonth = d.slice(0, 7);
+    renderView();
+    scrollRevDay(d);
+    openRevDayModal(d);
+  }));
+  v.querySelectorAll("[data-pnlrow]").forEach(tr => {
+    const go = () => { revMonth = clampProfitMonth(tr.dataset.pnlrow); revDay = ""; renderView(); };
+    tr.addEventListener("click", go);
+    tr.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+  });
   v.querySelectorAll("[data-detail]").forEach(el => {
     const open = () => openDetailModal(el.dataset.detail, el.dataset.arg || "", el.dataset.focus || "");
     el.addEventListener("click", open);
@@ -4038,7 +4277,12 @@ function renderView() {
   });
   v.querySelectorAll("[data-goto-profit]").forEach(b => b.addEventListener("click", () => {
     profitMode = b.dataset.gotoProfit === "daily" ? "daily" : "pnl";
-    if (profitMode === "daily") revMonth = /^\d{4}-\d{2}-\d{2}$/.test(todayRevDate) ? todayRevDate.slice(0, 7) : curMonth();
+    if (profitMode === "daily") {
+      revMonth = /^\d{4}-\d{2}-\d{2}$/.test(todayRevDate) ? todayRevDate.slice(0, 7) : curMonth();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(todayRevDate)) revDay = todayRevDate;
+    } else if (validYm(todayRevMonth)) {
+      revMonth = clampProfitMonth(todayRevMonth);
+    }
     sessionStorage.setItem("ub_profitmode", profitMode);
     curTab = "profit";
     sessionStorage.setItem("ub_tab", curTab);
@@ -4070,9 +4314,9 @@ function renderView() {
   }));
   v.querySelectorAll("[data-srcl-branch]").forEach(td => td.addEventListener("click", () => openShortCleanModal(td.dataset.srclBranch, td.dataset.srclDate, td.dataset.srclVal)));
   const scp = document.getElementById("srcal-prev"), scn = document.getElementById("srcal-now"), scx = document.getElementById("srcal-next");
-  if (scp) scp.addEventListener("click", () => { srCalStartOffset -= 7; renderView(); });
-  if (scn) scn.addEventListener("click", () => { srCalStartOffset = 0; renderView(); });
-  if (scx) scx.addEventListener("click", () => { srCalStartOffset += 7; renderView(); });
+  if (scp) scp.addEventListener("click", () => scrollCalByDays(-7));
+  if (scn) scn.addEventListener("click", () => scrollCalToToday());
+  if (scx) scx.addEventListener("click", () => scrollCalByDays(7));
   const sfit = document.getElementById("srcal-fit");
   if (sfit) sfit.addEventListener("click", () => {
     srCalFit = !srCalFit;
@@ -4092,9 +4336,9 @@ function renderView() {
   });
   v.querySelectorAll("[data-add-res]").forEach(b => b.addEventListener("click", () => openAddResModal(b.dataset.addRes || "")));
   const cp = document.getElementById("cal-prev"), cn = document.getElementById("cal-now"), cx = document.getElementById("cal-next");
-  if (cp) cp.addEventListener("click", () => { calStartOffset -= 7; renderView(); });
-  if (cn) cn.addEventListener("click", () => { calStartOffset = 0; renderView(); });
-  if (cx) cx.addEventListener("click", () => { calStartOffset += 7; renderView(); });
+  if (cp) cp.addEventListener("click", () => scrollCalByDays(-7));
+  if (cn) cn.addEventListener("click", () => scrollCalToToday());
+  if (cx) cx.addEventListener("click", () => scrollCalByDays(7));
   const cfit = document.getElementById("cal-fit");
   if (cfit) cfit.addEventListener("click", () => {
     calFit = !calFit;
@@ -4120,12 +4364,14 @@ function renderView() {
       renderView();
     }
   });
+  if (curTab === "calendar" || curTab === "shortcal") scrollCalToToday();
 }
 
 function mergeData(obj) {
   if (!obj) return;
   normalizeData(obj);
   DATA = Object.assign({}, DATA, obj);
+  if (!Array.isArray(DATA.integrated)) DATA.integrated = [];
   if (obj.kpis) DATA.kpis = Object.assign({}, DATA.kpis, obj.kpis);
   if (!Array.isArray(DATA.deposits)) DATA.deposits = [];
   if (!Array.isArray(DATA.shortRentals)) DATA.shortRentals = [];
