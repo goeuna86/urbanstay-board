@@ -2397,6 +2397,325 @@ function renderRooms() {
     </div>`;
 }
 
+/* ══════════ 원탭 시트 쓰기 도우미 (웹=Apps Script /exec · 미니앱=/api/sheet) ══════════ */
+async function sheetWrite(action, payload) {
+  if (typeof apiPost === "function") {
+    return await apiPost(Object.assign({ action: action, token: getToken() }, payload));
+  }
+  const res = await fetch("api/sheet", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ action: action }, payload)) });
+  if (!res.ok) throw new Error("http_" + res.status);
+  return await res.json();
+}
+async function refreshAfterWrite() {
+  if (typeof doRefreshWeb === "function" && typeof apiPost === "function") { await doRefreshWeb(); return; }
+  if (typeof doRefresh === "function") { await doRefresh(); }
+}
+const SHEET_ERR_MSG = {
+  busy: "시트가 다른 작업 중이에요. 잠시 후 다시 시도해 주세요.",
+  not_found: "시트에서 해당 행을 찾지 못했어요. 새로고침 후 다시 시도해 주세요.",
+  empty_row: "이 행은 비어 있어 처리할 수 없어요.",
+  already_held: "이미 보증금이 '보관 중' 상태예요.",
+  already_returned: "이미 반환 처리된 보증금이에요.",
+  nothing_to_cancel: "취소할 신규 보증금 수령 기록이 없어요.",
+  nothing_to_return: "반환할 보관 잔액이 없어요.",
+  over_balance: "반환액과 차감액의 합이 보관 잔액보다 커요.",
+  not_returned: "아직 반환 처리되지 않았어요.",
+  already_paid: "이미 납입 완료된 월세예요.",
+  not_paid: "아직 납입 완료가 아니에요.",
+  nothing_to_remove: "연동된 입금 기록을 찾지 못했어요.",
+  amount_required: "금액을 입력해 주세요.",
+  no_empty_row: "「어반 실제 입금」의 빈 행(2~99행)이 없어요.",
+  bad_month: "납부 대상월을 읽지 못했어요.",
+  unauthorized: "비밀번호가 바뀌었어요. 다시 로그인해 주세요."
+};
+function sheetErrText(res) {
+  const code = (res && (res.error || res.message)) || "오류";
+  return SHEET_ERR_MSG[code] || ("처리하지 못했어요: " + code);
+}
+let sheetAct = null;
+function depositRowByRow(row) {
+  const list = DATA.deposits || [];
+  return list.find((d, i) => Number(d.row || (i + 2)) === Number(row)) || null;
+}
+function rentRowByRow(row) {
+  return (DATA.rents || []).find(r => Number(r.row) === Number(row)) || null;
+}
+function depositResByRow(d) {
+  const list = (DATA.reservations || []).filter(r => r.room === d.room && r.guest === d.name && r.status !== "취소");
+  return list.find(r => Number(r.deposit) > 0) || list.find(r => true) || null;
+}
+function actModalHtml(title, sub, body, goLabel, goCls) {
+  return `<div class="modal-bg" id="sa-bg">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="m-head">
+        <div><div class="m-title">${esc(title)}</div><div class="sec-note">${sub}</div></div>
+        <button type="button" class="m-close" id="sa-x" aria-label="닫기">✕</button>
+      </div>
+      ${body}
+      <div class="m-actions" style="margin-top:12px">
+        <button type="button" class="btn-link" id="sa-cancel">취소</button>
+        <button type="button" class="btn-link ${goCls || "primary"}" id="sa-go">${esc(goLabel)}</button>
+      </div>
+    </div>
+  </div>`;
+}
+function bindActModal(kind) {
+  const root = document.getElementById("modal-root");
+  const closeAct = () => { sheetAct = null; closeModal(); };
+  document.getElementById("sa-x").addEventListener("click", closeAct);
+  document.getElementById("sa-cancel").addEventListener("click", closeAct);
+  document.getElementById("sa-bg").addEventListener("click", e => { if (e.target.id === "sa-bg") closeAct(); });
+  document.getElementById("sa-go").addEventListener("click", () => {
+    const btn = document.getElementById("sa-go");
+    if (kind === "deposit") submitDepositAct(btn); else submitRentAct(btn);
+  });
+}
+function ledgerLinesFor(room, name, kind, month) {
+  const rows = (DATA.actualDeposits || []).filter(a => a.room === room && a.name === name && (kind === "deposit" ? Number(a.deposit) > 0 : (Number(a.fee) > 0 && (!month || a.target === month))));
+  if (!rows.length) return `<div class="sec-note">연동된 「어반 실제 입금」 기록은 없어요.</div>`;
+  return `<div class="ar-preview">${rows.map(a => `<div>· ${esc(a.date || "-")} · ${wonW(a.fee || a.deposit)}${a.memo ? " · " + esc(a.memo) : ""}${a.target ? " · 대상월 " + esc(a.target) : ""}</div>`).join("")}</div>`;
+}
+
+/* ── 보증금 원탭 버튼: 받음 / 안 받음(취소) / 반환했음 / 미반환으로 되돌리기 ── */
+function openDepositActModal(op, row) {
+  const d = depositRowByRow(row);
+  if (!d) { showToast("보증금 정보를 찾지 못했어요. 새로고침 후 다시 시도해 주세요."); return; }
+  const root = document.getElementById("modal-root");
+  if (!root) return;
+  msgCtx = null; modalRes = null;
+  sheetAct = { kind: "deposit", op: op, row: Number(row) };
+  const who = `<span class="mono">${esc(d.room)}호</span> ${esc(d.name)}`;
+  const res = depositResByRow(d);
+  const co = res ? (res.co || "") : "";
+  let title = "", sub = who, body = "", goLabel = "", goCls = "primary";
+
+  if (op === "receive") {
+    title = "보증금 받음";
+    const cd = res ? (Number(res.deposit) || 0) : 0;
+    body = `
+      <div class="m-grid">
+        <div class="m-k">구분</div><div><span class="badge b-amber">보증금</span></div>
+        <div class="m-k">호실·이름</div><div><b>${who}</b></div>
+        <div class="m-k">계약</div><div class="mono">${esc(res ? `${res.ci || "-"} ~ ${res.co || "계속"}` : "-")}</div>
+      </div>
+      <div class="ar-grid">
+        <label class="ar-lb" for="sa-date">입금일</label>
+        <input class="ar-inp" id="sa-date" type="date" value="${esc(DATA.today)}" />
+        <label class="ar-lb" for="sa-amount">금액</label>
+        <input class="ar-inp mono" id="sa-amount" type="number" inputmode="numeric" min="1" step="1" value="${cd || ""}" placeholder="금액(원)" />
+        <label class="ar-lb" for="sa-memo">비고</label>
+        <input class="ar-inp" id="sa-memo" type="text" value="보증금" />
+      </div>
+      <div class="sec-note m-foot">「어반 실제 입금」에 <b>${who} · 보증금</b> 행이 추가되고, 보증금 관리 상태가 <b>보관 중</b>으로 바뀌어요.</div>`;
+    goLabel = "보증금 받음";
+  } else if (op === "unreceive") {
+    title = "안 받음으로 되돌리기";
+    sub = `${who} · 신규 수령 ${wonW(d.new)} 취소`;
+    body = `
+      <div class="m-grid">
+        <div class="m-k">현재</div><div>보관 잔액 <b class="mono">${wonW(d.bal)}</b> (인수 ${wonW(d.init)} + 신규 ${wonW(d.new)})</div>
+      </div>
+      <div class="m-sec">
+        <div class="m-sec-t">「어반 실제 입금」에서 정리할 보증금 행</div>
+        ${ledgerLinesFor(d.room, d.name, "deposit")}
+      </div>
+      <div class="sec-note m-foot">${d.init > 0 ? `인수 보증금 <b>${wonW(d.init)}</b>은 건드리지 않아요. ` : ""}신규 수령 기록을 지우면 상태가 <b>${d.init > 0 ? "보관 중(인수 보증금만)" : "수령 확인"}</b>으로 돌아가요.</div>`;
+    goLabel = "안 받음으로 되돌리기";
+    goCls = "danger";
+  } else if (op === "return") {
+    title = "보증금 반환했음";
+    const bal = Number(d.bal) || 0;
+    const defRet = Math.max(0, Math.min(bal, Number(d.expect) || 0));
+    const defDed = Math.max(0, bal - defRet);
+    const defReason = d.reason || (d.cleanFee > 0 ? "청소비 차감" : "");
+    body = `
+      <div class="m-grid">
+        <div class="m-k">보관 잔액</div><div><b class="mono">${wonW(bal)}</b> <span class="sec-note">인수 ${wonW(d.init)} + 신규 ${wonW(d.new)}</span></div>
+      </div>
+      <div class="ar-grid">
+        <label class="ar-lb" for="sa-date">반환일</label>
+        <input class="ar-inp" id="sa-date" type="date" value="${esc(DATA.today)}" />
+        <label class="ar-lb" for="sa-ret">반환액</label>
+        <input class="ar-inp mono" id="sa-ret" type="number" inputmode="numeric" min="0" step="1" value="${defRet}" />
+        <label class="ar-lb" for="sa-ded">차감액</label>
+        <input class="ar-inp mono" id="sa-ded" type="number" inputmode="numeric" min="0" step="1" value="${defDed}" />
+        <label class="ar-lb" for="sa-reason">차감 사유</label>
+        <input class="ar-inp" id="sa-reason" type="text" value="${esc(defReason)}" placeholder="예: 청소비 차감, 미청소 퇴실" />
+      </div>
+      <div class="sec-note" id="sa-bal-note" style="margin-top:6px"></div>
+      <div class="sec-note m-foot">보증금 관리에 반환일·반환액·차감액·차감 사유를 기록하면 상태가 <b>정산완료</b>로 바뀌어요.</div>`;
+    goLabel = "보증금 반환했음";
+  } else if (op === "unreturn") {
+    title = "미반환으로 되돌리기";
+    sub = `${who} · 반환 기록 취소`;
+    body = `
+      <div class="m-grid">
+        <div class="m-k">반환일</div><div class="mono">${esc(d.retDate || "-")}</div>
+        <div class="m-k">반환액</div><div class="mono">${wonW(d.retAmt)}</div>
+        <div class="m-k">차감액</div><div class="mono">${wonW(d.deduct)}</div>
+        ${d.reason ? `<div class="m-k">차감 사유</div><div>${esc(d.reason)}</div>` : ""}
+      </div>
+      <div class="sec-note m-foot">반환일·반환액·차감액·차감 사유를 비우면 보관 잔액 <b class="mono">${wonW((Number(d.init) || 0) + (Number(d.new) || 0))}</b>이 <b>보관 중</b>으로 돌아가요.</div>`;
+    goLabel = "미반환으로 되돌리기";
+    goCls = "danger";
+  } else {
+    return;
+  }
+  root.innerHTML = actModalHtml(title, sub, body, goLabel, goCls);
+  bindActModal("deposit");
+  if (op === "return") {
+    const bal = Number(d.bal) || 0;
+    const retEl = document.getElementById("sa-ret"), dedEl = document.getElementById("sa-ded"), noteEl = document.getElementById("sa-bal-note");
+    const syncNote = () => {
+      const rv = Number(retEl.value || 0), dv = Number(dedEl.value || 0);
+      const rest = bal - rv - dv;
+      if (noteEl) noteEl.innerHTML = rest === 0
+        ? `반환 <b class="mono">${wonW(rv)}</b> + 차감 <b class="mono">${wonW(dv)}</b> = 보관 잔액 <b class="mono">${wonW(bal)}</b> · <span style="color:var(--green);font-weight:700">정산완료로 전환</span>`
+        : `반환 <b class="mono">${wonW(rv)}</b> + 차감 <b class="mono">${wonW(dv)}</b> ≠ 보관 잔액 <b class="mono">${wonW(bal)}</b> (남는 금액 ${wonW(rest)}) · <span style="color:var(--amber);font-weight:700">차액 확인 상태가 돼요</span>`;
+    };
+    retEl.addEventListener("input", () => { const v = Math.max(0, Number(retEl.value || 0)); dedEl.value = String(Math.max(0, bal - v)); syncNote(); });
+    dedEl.addEventListener("input", () => { const v = Math.max(0, Number(dedEl.value || 0)); retEl.value = String(Math.max(0, bal - v)); syncNote(); });
+    syncNote();
+  }
+  setTimeout(() => { const el = document.getElementById(op === "return" ? "sa-ret" : (op === "receive" ? "sa-amount" : "sa-go")); if (el && el.focus) { try { el.focus(); } catch (e) {} } }, 60);
+}
+async function submitDepositAct(btn) {
+  if (!sheetAct || !btn || btn.dataset.busy === "1") return;
+  const op = sheetAct.op, row = sheetAct.row;
+  const d = depositRowByRow(row) || {};
+  const payload = { op: ({ receive: "received", return: "returned" }[op] || op), row: row };
+  if (op === "receive") {
+    const dateEl = document.getElementById("sa-date"), amtEl = document.getElementById("sa-amount"), memoEl = document.getElementById("sa-memo");
+    payload.date = dateEl ? dateEl.value : DATA.today;
+    payload.amount = Number(amtEl ? amtEl.value : 0);
+    payload.memo = memoEl ? memoEl.value.trim() : "보증금";
+    if (!(payload.amount > 0)) { showToast("보증금 금액을 입력해 주세요."); return; }
+  } else if (op === "return") {
+    const dateEl = document.getElementById("sa-date"), retEl = document.getElementById("sa-ret"), dedEl = document.getElementById("sa-ded"), rsEl = document.getElementById("sa-reason");
+    payload.date = dateEl ? dateEl.value : DATA.today;
+    payload.amount = Number(retEl ? retEl.value : 0);
+    payload.deduct = Number(dedEl ? dedEl.value : 0);
+    payload.reason = rsEl ? rsEl.value : "";
+  }
+  btn.dataset.busy = "1";
+  const prev = btn.textContent;
+  btn.textContent = "시트에 기록하는 중...";
+  btn.classList.add("is-off");
+  try {
+    const res = await sheetWrite("setDeposit", payload);
+    if (res && res.ok) {
+      sheetAct = null;
+      closeModal();
+      let msg = "처리했어요";
+      if (op === "receive") msg = `${d.room}호 ${d.name} 보증금 ${won(payload.amount)}원 입금 처리했어요`;
+      else if (op === "unreceive") msg = `신규 보증금 기록을 취소했어요${res.keptInit > 0 ? ` (인수 보증금 ${won(res.keptInit)}원은 보관 중)` : " · 수령 확인으로 돌아갔어요"}`;
+      else if (op === "return") msg = `${d.name} 보증금 반환 처리했어요 · 반환 ${won(payload.amount)}원${payload.deduct ? ` / 차감 ${won(payload.deduct)}원` : ""}`;
+      else if (op === "unreturn") msg = `${d.room}호 ${d.name} 보증금을 보관 중으로 되돌렸어요`;
+      showToast(msg);
+      await refreshAfterWrite();
+    } else {
+      if (res && res.error === "unauthorized" && typeof showLogin === "function") { showLogin("비밀번호가 바뀌었어요. 다시 입력해 주세요."); return; }
+      showToast(sheetErrText(res));
+      btn.dataset.busy = ""; btn.textContent = prev; btn.classList.remove("is-off");
+    }
+  } catch (e) {
+    showToast("연결 오류로 처리하지 못했어요");
+    btn.dataset.busy = ""; btn.textContent = prev; btn.classList.remove("is-off");
+  }
+}
+
+/* ── 월세 원탭 버튼: 월세 받음 / 안 받음으로 되돌리기 ── */
+function openRentActModal(op, row) {
+  const r = rentRowByRow(row);
+  if (!r) { showToast("월세 정보를 찾지 못했어요. 새로고침 후 다시 시도해 주세요."); return; }
+  const root = document.getElementById("modal-root");
+  if (!root) return;
+  msgCtx = null; modalRes = null;
+  sheetAct = { kind: "rent", op: op, row: Number(row) };
+  const who = `<span class="mono">${esc(r.room)}호</span> ${esc(r.name)}`;
+  const mLabel = `${Number(String(r.month || "").slice(5, 7)) || String(r.month || "").slice(5)}월`;
+  const paidNow = Math.max(0, Number(r.paidAmt) || 0);
+  const dueAmt = Number(r.dueAmt) || 0;
+  let title = "", sub = `${who} · <b class="mono">${esc(r.month)}</b>`, body = "", goLabel = "", goCls = "primary";
+  if (op === "paid") {
+    title = "월세 받음";
+    const remain = Math.max(0, dueAmt - paidNow);
+    body = `
+      <div class="m-grid">
+        <div class="m-k">납부 대상월</div><div><b class="mono">${esc(r.month)}</b> <span class="sec-note">예정일 ${esc(r.dueDate || "-")}</span></div>
+        <div class="m-k">예정 금액</div><div class="mono"><b>${wonW(dueAmt)}</b>${paidNow > 0 ? ` <span class="sec-note">· 이미 입금 ${wonW(paidNow)}</span>` : ""}</div>
+        <div class="m-k">현재 상태</div><div>${esc(r.state || "-")}</div>
+      </div>
+      <div class="ar-grid">
+        <label class="ar-lb" for="sa-date">입금일</label>
+        <input class="ar-inp" id="sa-date" type="date" value="${esc(DATA.today)}" />
+        <label class="ar-lb" for="sa-amount">금액</label>
+        <input class="ar-inp mono" id="sa-amount" type="number" inputmode="numeric" min="1" step="1" value="${remain}" />
+        <label class="ar-lb" for="sa-memo">비고</label>
+        <input class="ar-inp" id="sa-memo" type="text" value="${esc(mLabel + " 월세")}" />
+      </div>
+      <div class="sec-note m-foot">「어반 실제 입금」에 <b>${who} · ${esc(mLabel)} 월세</b> 행이 추가되고, 월세 관리 상태가 <b>완료</b>로 바뀌어요.</div>`;
+    goLabel = "월세 받음";
+  } else if (op === "unpaid") {
+    title = "안 받음으로 되돌리기";
+    sub = `${who} · <b class="mono">${esc(r.month)}</b> 완료 취소`;
+    body = `
+      <div class="m-grid">
+        <div class="m-k">예정 금액</div><div class="mono">${wonW(dueAmt)}</div>
+        <div class="m-k">입금일</div><div class="mono">${esc(r.paidDate || "-")}</div>
+        <div class="m-k">입금액</div><div class="mono">${wonW(paidNow)}</div>
+      </div>
+      <div class="m-sec">
+        <div class="m-sec-t">「어반 실제 입금」에서 삭제할 입금 행</div>
+        ${ledgerLinesFor(r.room, r.name, "rent", r.month)}
+      </div>
+      <div class="sec-note m-foot">이 입금 기록을 지우면 월세 관리 상태가 <b>예정</b>(예정일이 지났으면 <b>미납 확인</b>)으로 돌아가요.</div>`;
+    goLabel = "안 받음으로 되돌리기";
+    goCls = "danger";
+  } else {
+    return;
+  }
+  root.innerHTML = actModalHtml(title, sub, body, goLabel, goCls);
+  bindActModal("rent");
+  setTimeout(() => { const el = document.getElementById(op === "paid" ? "sa-amount" : "sa-go"); if (el && el.focus) { try { el.focus(); } catch (e) {} } }, 60);
+}
+async function submitRentAct(btn) {
+  if (!sheetAct || !btn || btn.dataset.busy === "1") return;
+  const op = sheetAct.op, row = sheetAct.row;
+  const r = rentRowByRow(row) || {};
+  const payload = { op: op, row: row };
+  if (op === "paid") {
+    const dateEl = document.getElementById("sa-date"), amtEl = document.getElementById("sa-amount"), memoEl = document.getElementById("sa-memo");
+    payload.date = dateEl ? dateEl.value : DATA.today;
+    payload.amount = Number(amtEl ? amtEl.value : 0);
+    payload.memo = memoEl ? memoEl.value.trim() : "";
+    if (!(payload.amount > 0)) { showToast("입금 금액을 입력해 주세요."); return; }
+  }
+  btn.dataset.busy = "1";
+  const prev = btn.textContent;
+  btn.textContent = "시트에 기록하는 중...";
+  btn.classList.add("is-off");
+  try {
+    const res = await sheetWrite("setRent", payload);
+    if (res && res.ok) {
+      sheetAct = null;
+      closeModal();
+      const msg = op === "paid"
+        ? `${r.room}호 ${r.name} ${r.month} 월세 ${won(payload.amount)}원 입금 처리했어요`
+        : `${r.room}호 ${r.name} ${r.month} 월세를 안 받음으로 되돌렸어요${res.removedAmount ? ` (${won(res.removedAmount)}원)` : ""}`;
+      showToast(msg);
+      await refreshAfterWrite();
+    } else {
+      if (res && res.error === "unauthorized" && typeof showLogin === "function") { showLogin("비밀번호가 바뀌었어요. 다시 입력해 주세요."); return; }
+      showToast(sheetErrText(res));
+      btn.dataset.busy = ""; btn.textContent = prev; btn.classList.remove("is-off");
+    }
+  } catch (e) {
+    showToast("연결 오류로 처리하지 못했어요");
+    btn.dataset.busy = ""; btn.textContent = prev; btn.classList.remove("is-off");
+  }
+}
+
 /* ══════════ 월세 탭 (전체 | 납입 완료 | 미입금 · 이번 달/다음 달/전체) ══════════ */
 function promptRentDone(r) {
   return `어반스테이 시트 월세 관리에서 ${r.room}호 ${r.name}님 ${r.month} 월세 ${won(r.dueAmt)}원 입금 완료로 처리해주세요. (예정일 ${r.dueDate || "미정"})`;
@@ -2437,20 +2756,24 @@ function renderRent() {
         const overdue = !paid && r.dueDate && r.dueDate < DATA.today;
         const badgeCls = paid ? "b-green" : (overdue ? "b-red" : "b-amber");
         const badgeLbl = paid ? "납입 완료" : (overdue ? "미입금(지남)" : "미입금·예정");
+        const paidNow = Math.max(0, Number(r.paidAmt) || 0);
+        const rowAttr = Number(r.row) || 0;
         return `<div class="rent-card">
           <div class="res-top">
             <span class="res-guest"><span class="mono">${esc(r.room)}호</span> ${esc(r.name)}</span>
             <span class="badge ${badgeCls}">${badgeLbl}</span>
           </div>
-          <div class="res-meta mono"><b>${esc(r.month)}</b> · 예정일 ${esc(r.dueDate || "-")} · <b>${wonW(r.dueAmt)}</b> <span class="sec-note">· ${esc(r.state || "-")}</span></div>
-          ${!paid ? `<div class="m-actions rent-actions">
-            <a class="btn-link primary" href="prompt:${esc(promptRentDone(r))}">입금 완료 요청</a>
+          <div class="res-meta mono"><b>${esc(r.month)}</b> · 예정일 ${esc(r.dueDate || "-")} · <b>${wonW(r.dueAmt)}</b> <span class="sec-note">· ${esc(r.state || "-")}</span>${paid ? `${r.paidDate ? ` · 입금 ${esc(r.paidDate)}` : ""}${paidNow ? ` (${wonW(paidNow)})` : ""}` : (paidNow > 0 ? ` · 입금 ${wonW(paidNow)} · 남은 ${wonW(Math.max(0, (Number(r.dueAmt) || 0) - paidNow))}` : "")}</div>
+          ${paid ? `<div class="m-actions rent-actions">
+            <button type="button" class="btn-link" data-rent-act="unpaid" data-row="${rowAttr}">안 받음으로 되돌리기</button>
+          </div>` : `<div class="m-actions rent-actions">
+            <button type="button" class="btn-link primary" data-rent-act="paid" data-row="${rowAttr}">월세 받음</button>
             <button type="button" class="btn-link" data-msg-open="1" data-msg-tpl="rent" data-msg-room="${esc(r.room)}" data-msg-name="${esc(r.name)}" data-msg-amount="${Number(r.dueAmt) || 0}" data-msg-date="${esc(r.dueDate || "")}">납부 안내 문자</button>
-          </div>` : ``}
+          </div>`}
         </div>`;
       }).join("") : `<div class="card"><div class="sec-note">조건에 맞는 월세가 없어요.</div></div>`}
     </div>
-    <div class="sec-note" style="margin-top:8px">월세 관리는 「월세 관리」 시트 기준이에요. 미입금·예정 항목에서 입금 완료를 요청하거나 납부 안내 문자를 바로 보낼 수 있어요.</div>`;
+    <div class="sec-note" style="margin-top:8px">월세 관리는 「월세 관리」 시트 기준이에요. <b>월세 받음</b>을 누르면 「어반 실제 입금」에 입금 행이 추가되고 상태가 바로 <b>완료</b>로 바뀌어요. 잘못 눌렀으면 <b>안 받음으로 되돌리기</b>로 취소할 수 있어요.</div>`;
 }
 
 /* ══════════ 보증금 탭 ══════════ */
@@ -2461,10 +2784,11 @@ function depStatusLabel(d) {
   return "정산완료";
 }
 function renderDeposit() {
-  const rowsAll = (DATA.deposits || []).map(d => Object.assign({}, d, { _st: depStatus(d) }));
-  const held = rowsAll.filter(d => d._st === "held");
-  const unpaid = rowsAll.filter(d => d._st === "unpaid");
-  const returned = rowsAll.filter(d => d._st === "returned");
+  const rowsAll = (DATA.deposits || []).map((d, i) => Object.assign({}, d, { _st: depStatus(d), _row: Number(d.row) || (i + 2) }));
+  const byRoom = (a, b) => String(a.room).localeCompare(String(b.room), undefined, { numeric: true }) || (Number(a._row) - Number(b._row));
+  const held = rowsAll.filter(d => d._st === "held").sort(byRoom);
+  const unpaid = rowsAll.filter(d => d._st === "unpaid").sort(byRoom);
+  const returned = rowsAll.filter(d => d._st === "returned").sort(byRoom);
   const sum = (arr, k) => arr.reduce((a, b) => a + (Number(b[k]) || 0), 0);
   const heldSum = sum(held, "bal");
   const expectSum = sum(held, "expect");
@@ -2474,31 +2798,51 @@ function renderDeposit() {
   const penalty = returned.reduce((a, b) => a + (/위약금/.test(String(b.reason || "")) ? (Number(b.deduct) || 0) : 0), 0);
   const counts = { all: rowsAll.length, held: held.length, unpaid: unpaid.length, returned: returned.length };
   const filters = [["all", "전체"], ["held", "보관 중"], ["unpaid", "미수령"], ["returned", "반환·차감"]];
-  const rows = depositFilter === "held" ? held : depositFilter === "unpaid" ? unpaid : depositFilter === "returned" ? returned : rowsAll;
+  const rows = depositFilter === "held" ? held : depositFilter === "unpaid" ? unpaid : depositFilter === "returned" ? returned : held.concat(unpaid, returned);
 
   const cardsHtml = rows.length ? rows.map(d => {
     const st = d._st;
     const badgeCls = st === "held" ? "b-blue" : (st === "unpaid" ? "b-red" : "b-gray");
-    const promptTxt = st === "held"
-      ? `어반스테이 시트 보증금 관리에서 ${d.room}호 ${d.name}님 보증금 ${won(d.bal)}원 반환·정산 처리해주세요. (예상 반환 ${won(d.expect)}원${d.cleanFee ? `, 청소비 기준 ${won(d.cleanFee)}원` : ""})`
-      : st === "unpaid"
-        ? `어반스테이 시트 보증금 관리에서 ${d.room}호 ${d.name}님 보증금 수령 확인·정산해주세요.`
-        : `어반스테이 시트 보증금 관리에서 ${d.room}호 ${d.name}님 보증금 정산(반환 ${won(d.retAmt)}원, 차감 ${won(d.deduct)}원) 확인해주세요.`;
-    const btnLbl = st === "held" ? "정산·반환 요청" : (st === "unpaid" ? "수령 확인 요청" : "정산 확인 요청");
-    const res = (DATA.reservations || []).find(r => r.room === d.room && r.guest === d.name && r.status !== "취소");
+    const res = depositResByRow(d);
+    const contractDep = res ? (Number(res.deposit) || 0) : 0;
     const co = st === "held" && res ? (res.co || "") : "";
+    let amtHtml = "", factHtml = "", actions = "";
+    if (st === "held") {
+      amtHtml = `보관 잔액 ${wonW(d.bal)} <span class="sec-note">· 예상 반환 ${wonW(d.expect)}</span>`;
+      const facts = [];
+      if (d.init > 0) facts.push(`인수 보증금 ${wonW(d.init)}`);
+      if (d.new > 0) facts.push(`신규 수령 ${wonW(d.new)}`);
+      if (d.cleanFee > 0) facts.push(`퇴실 청소비 ${wonW(d.cleanFee)} 차감 예정`);
+      factHtml = facts.join(" · ");
+      actions = `<button type="button" class="btn-link primary" data-dep-act="return" data-row="${d._row}">보증금 반환했음</button>
+        ${d.new > 0 ? `<button type="button" class="btn-link" data-dep-act="unreceive" data-row="${d._row}">안 받음(취소)</button>` : ""}
+        <button type="button" class="btn-link" data-msg-open="1" data-msg-tpl="moveout" data-msg-room="${esc(d.room)}" data-msg-name="${esc(d.name)}" data-msg-deposit="${Number(d.bal) || 0}" data-msg-date="${esc(co)}" data-msg-co="${esc(co)}">퇴실·반환 안내</button>`;
+    } else if (st === "unpaid") {
+      const ask = contractDep || (Number(d.bal) || 0);
+      amtHtml = `받을 보증금 ${wonW(ask)} <span class="sec-note">· 아직 입금 확인 전</span>`;
+      const facts = [];
+      if (contractDep > 0) facts.push(`계약 보증금 ${wonW(contractDep)}`);
+      if (d.cleanFee > 0) facts.push(`퇴실 청소비 ${wonW(d.cleanFee)} 차감 예정`);
+      factHtml = facts.join(" · ");
+      actions = `<button type="button" class="btn-link primary" data-dep-act="receive" data-row="${d._row}">보증금 받음</button>`;
+    } else {
+      amtHtml = `반환일 ${esc(d.retDate || "-")} <span class="sec-note">· 반환 ${wonW(d.retAmt)}${d.deduct ? ` · 차감 ${wonW(d.deduct)}` : ""}</span>`;
+      const facts = [];
+      if (d.init > 0) facts.push(`인수 ${wonW(d.init)}`);
+      if (d.new > 0) facts.push(`신규 ${wonW(d.new)}`);
+      if (d.deduct > 0 && d.retAmt === 0) facts.push("반환 없음(전액 차감)");
+      factHtml = facts.join(" · ");
+      actions = `<button type="button" class="btn-link" data-dep-act="unreturn" data-row="${d._row}">미반환으로 되돌리기</button>`;
+    }
     return `<div class="dep-card">
       <div class="res-top">
         <span class="res-guest"><span class="mono">${esc(d.room)}호</span> ${esc(d.name)}</span>
         <span class="badge ${badgeCls}">${esc(depStatusLabel(d))}</span>
       </div>
-      <div class="dep-amt mono">보관 잔액 ${wonW(d.bal)} <span class="sec-note">· 예상 반환 ${wonW(st === "held" ? d.expect : 0)}</span></div>
-      <div class="sec-note mono">인수 ${wonW(d.init)} · 신규 ${wonW(d.new)}${d.deduct ? ` · 차감 ${wonW(d.deduct)}` : ""}${d.retDate ? ` · 반환일 ${esc(d.retDate)} (${wonW(d.retAmt)})` : ""}${d.cleanFee ? ` · 청소비 기준 ${wonW(d.cleanFee)}` : ""}</div>
+      <div class="dep-amt mono">${amtHtml}</div>
+      ${factHtml ? `<div class="sec-note mono">${factHtml}</div>` : ""}
       ${d.reason ? `<div class="sec-note dep-reason">${esc(d.reason)}</div>` : ""}
-      <div class="m-actions dep-actions">
-        <a class="btn-link ${st === "held" ? "primary" : ""}" href="prompt:${esc(promptTxt)}">${btnLbl}</a>
-        ${st === "held" ? `<button type="button" class="btn-link" data-msg-open="1" data-msg-tpl="moveout" data-msg-room="${esc(d.room)}" data-msg-name="${esc(d.name)}" data-msg-deposit="${Number(d.bal) || 0}" data-msg-date="${esc(co)}" data-msg-co="${esc(co)}">퇴실·반환 안내</button>` : ""}
-      </div>
+      <div class="m-actions dep-actions">${actions}</div>
     </div>`;
   }).join("") : `<div class="card"><div class="sec-note">해당하는 보증금이 없어요.</div></div>`;
 
@@ -2507,12 +2851,12 @@ function renderDeposit() {
       ${filters.map(([k, l]) => `<button type="button" role="tab" class="${depositFilter === k ? "active" : ""}" data-depf="${k}" aria-selected="${depositFilter === k}">${l}<span class="seg-n">${counts[k]}</span></button>`).join("")}
     </div>
     <div class="kpi-grid cols-3">
-      <div class="kpi"><div class="kpi-label">보관 중인 보증금</div><div class="kpi-val mono">${wonW(heldSum)}</div><div class="kpi-sub">${held.length}건</div></div>
+      <div class="kpi"><div class="kpi-label">보관 중인 보증금</div><div class="kpi-val mono">${wonW(heldSum)}</div><div class="kpi-sub">${held.length}건 · 아직 반환 전</div></div>
       <div class="kpi"><div class="kpi-label">예상 반환액</div><div class="kpi-val mono" style="color:var(--green)">${wonW(expectSum)}</div><div class="kpi-sub">보관 중 청소비 차감 예정 ${wonW(plannedCut)}</div></div>
-      <div class="kpi"><div class="kpi-label">차감/위약금</div><div class="kpi-val mono" style="color:var(--red)">${wonW(cutSum)}</div><div class="kpi-sub">반환 완료 ${wonW(doneCut)}${penalty ? ` (위약금 ${wonW(penalty)})` : ""} · 보관 중 예정 ${wonW(plannedCut)}</div></div>
+      <div class="kpi"><div class="kpi-label">차감·위약금</div><div class="kpi-val mono" style="color:var(--red)">${wonW(cutSum)}</div><div class="kpi-sub">반환 완료 ${wonW(doneCut)}${penalty ? ` (위약금 ${wonW(penalty)})` : ""} · 보관 중 ${wonW(plannedCut)} 예정</div></div>
     </div>
     <div class="res-list">${cardsHtml}</div>
-    <div class="sec-note" style="margin-top:8px">「보증금 관리」 시트 기준 · 보관 중 보증금은 보관 잔액, 예상 반환액은 청소비 기준(차감 예정)을 뺀 금액이에요.</div>`;
+    <div class="sec-note" style="margin-top:8px">「보증금 관리」 시트 기준 · <b>보관 중</b>(미반환) → <b>보증금 반환했음</b> · <b>미수령</b> → <b>보증금 받음</b> · 잘못 눌렀으면 <b>되돌리기</b> 버튼으로 취소할 수 있어요. 인수 보증금은 취소 버튼이 나오지 않아요.</div>`;
 }
 
 /* ══════════ 매출 탭 (손익·매출 | 지출 내역) ══════════ */
@@ -3605,6 +3949,8 @@ function renderView() {
   v.querySelectorAll("[data-rf]").forEach(b => b.addEventListener("click", () => { resFilter = b.dataset.rf; renderView(); }));
   v.querySelectorAll("[data-rentpay]").forEach(b => b.addEventListener("click", () => { rentPay = b.dataset.rentpay; renderView(); }));
   v.querySelectorAll("[data-rentmonth]").forEach(b => b.addEventListener("click", () => { rentMonth = b.dataset.rentmonth; renderView(); }));
+  v.querySelectorAll("[data-dep-act]").forEach(b => b.addEventListener("click", () => openDepositActModal(b.dataset.depAct, Number(b.dataset.row))));
+  v.querySelectorAll("[data-rent-act]").forEach(b => b.addEventListener("click", () => openRentActModal(b.dataset.rentAct, Number(b.dataset.row))));
   v.querySelectorAll("[data-depf]").forEach(b => b.addEventListener("click", () => { depositFilter = b.dataset.depf; renderView(); }));
   v.querySelectorAll("[data-ef]").forEach(b => b.addEventListener("click", () => { expFilter = b.dataset.ef; renderView(); }));
   v.querySelectorAll("[data-profitmode]").forEach(b => b.addEventListener("click", () => {
