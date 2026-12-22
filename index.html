@@ -393,6 +393,18 @@
   .exp-main { min-width: 0; flex: 1; }
   .exp-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .exp-amt { font-weight: 800; font-size: 13.5px; white-space: nowrap; }
+  /* 지출 추가·수정·삭제 */
+  .exp-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .exp-month-sel { flex: 0 1 132px; min-height: 44px; font-size: 12.5px; font-weight: 700; border-radius: 999px; padding: 0 10px; }
+  .exp-acts { display: flex; gap: 6px; margin-top: 7px; }
+  .exp-btn { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+  .exp-btn:active { filter: brightness(0.95); }
+  .exp-btn.danger { color: var(--red); border-color: var(--red-soft); }
+  .exp-seg { display: flex; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+  .exp-seg button { flex: 1 1 0; min-height: 38px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .exp-seg button.active { background: var(--ink); color: var(--bg); }
+  .exp-amt-prev { font-size: 12.5px; font-weight: 700; color: var(--accent); min-height: 18px; margin-top: 3px; }
+  .exp-amt-prev:empty { display: none; }
 
   /* 안내 문자 · 계좌/문구 설정 모달 */
   .msg-tpls { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; }
@@ -523,7 +535,7 @@
   <div class="action-bar">
     <a class="btn-link primary" href="prompt:어반스테이 운영보드에서 새 예약·연장 또는 방 배정 시트에 반영해 줘">새 예약 · 방 배정 요청</a>
     <a class="btn-link" href="prompt:어반스테이 운영보드 기준 미납 월세 입금 확인·안내 초안 써 줘">미납 월세 처리</a>
-    <a class="btn-link" href="prompt:어반스테이 지출 내역 추가해 줘">지출 추가</a>
+    <button type="button" class="btn-link primary" id="bar-exp-add" data-bar-exp-add="1">+ 지출 추가</button>
   </div>
 </div>
 <div id="modal-root"></div>
@@ -593,15 +605,15 @@ const TABS = [
   ["rent", "월세"],
   ["deposit", "보증금"],
   ["profit", "매출"],
+  ["expenses", "지출"],
   ["applications", "입실"],
   ["checks", "점검"]
 ];
 const DEFAULT_ROOMS = ["201","202","203","204","205","206","207","208","209","210","301","302","303","304","305","306","307","308","309","310"];
 
 let curTab = sessionStorage.getItem("ub_tab") || "today";
-if (curTab === "expenses") curTab = "profit";
 if (!TABS.some(t => t[0] === curTab)) curTab = "today";
-let resQuery = "", resFilter = "staying", expFilter = "전체", calStartOffset = 0;
+let resQuery = "", resFilter = "staying", expFilter = "전체", expMonth = "전체", calStartOffset = 0;
 let resMode = sessionStorage.getItem("ub_resmode") === "short" ? "short" : "urban";
 let srFilter = "staying";    // staying | upcoming | all
 let srBranch = "all";        // all | 동묘 | 야탑
@@ -625,7 +637,6 @@ let roomSort = sessionStorage.getItem("ub_room_sort") || "room";
 if (["room", "payday", "end", "vacant", "rent"].indexOf(roomSort) < 0) roomSort = "room";
 let depositFilter = "all";  // all | held | unpaid | returned
 let profitMode = ["exp", "daily"].indexOf(sessionStorage.getItem("ub_profitmode")) >= 0 ? sessionStorage.getItem("ub_profitmode") : "pnl";
-if (sessionStorage.getItem("ub_tab") === "expenses") profitMode = "exp";
 let cleanView = sessionStorage.getItem("ub_cleanview") === "list" ? "list" : "cal";
 let revMonth = "";
 let revDay = "";          // 일별 수익에서 고른 날짜(YYYY-MM-DD)
@@ -1336,6 +1347,10 @@ function renderTodayRevenue() {
 function renderNav() {
   const nav = document.getElementById("nav");
   nav.innerHTML = TABS.map(([id, label]) => `<button class="tab-btn ${curTab === id ? "active" : ""}" data-tab="${id}">${label}</button>`).join("");
+  const act = nav.querySelector(".tab-btn.active");
+  if (act && nav.scrollWidth > nav.clientWidth + 1) {
+    nav.scrollLeft = Math.max(0, act.offsetLeft - Math.round((nav.clientWidth - act.offsetWidth) / 2));
+  }
   nav.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
     curTab = b.dataset.tab;
     sessionStorage.setItem("ub_tab", curTab);
@@ -1646,6 +1661,19 @@ function renderCalendar() {
 
 /* 에어비앤비 예약인지: channel에 '에어비앤비' 또는 'airbnb' 포함 */
 const isAirbnbRes = r => !!r && /에어비앤비|airbnb/i.test(String(r.channel || ""));
+/* 한 달 이상 숙박(28박+) 또는 장기·월세이체 예약: 시트 「달력」의 '이름 ~M/D 금액' 첫칸 표기를 그대로 옮기지 않고
+   입실일~퇴실일(퇴실일 포함) 모든 날짜 칸에 이름만 채운다. 기간·금액은 칸을 탭하면 상세 모달에서 본다. */
+const LONG_STAY_MIN_NIGHTS = 28;
+function isLongStayRes(r) {
+  if (!r || r.status === "취소") return false;
+  const kind = String(r.kind || ""), ch = String(r.channel || "");
+  if (kind.indexOf("장기") >= 0 || ch.indexOf("월세이체") >= 0) return true;
+  if (r.ci && r.co) {
+    const nights = Math.round((Date.parse(r.co + "T00:00:00Z") - Date.parse(r.ci + "T00:00:00Z")) / 86400000);
+    if (nights >= LONG_STAY_MIN_NIGHTS) return true;
+  }
+  return false;
+}
 
 function renderResCalendar() {
   const C = DATA.calendar || { dates: [], rooms: [], runs: {}, status: {}, flags: {} };
@@ -1656,19 +1684,26 @@ function renderResCalendar() {
   }
   const { s, win } = w;
   const header = calHeaderHtml(win);
+  const allRes = DATA.reservations || [];
+  const longByRoom = {};
+  rooms.forEach(rm => { longByRoom[rm] = allRes.filter(r => r.room === rm && isLongStayRes(r) && r.ci); });
 
   const rows = rooms.map(rm => {
     const runs = (C.runs && C.runs[rm]) || [];
     const sts = (C.status && C.status[rm]) || [];
     const flg = (C.flags && C.flags[rm]) || [];
+    const longs = longByRoom[rm] || [];
     const cells = win.map((d, k) => {
       const j = s + k;
       const run = runs.find(r => r.s <= j && j <= r.e);
-      const label = run ? (j === run.s ? run.f : (run.t || run.f)) : "";
+      const runLabel = run ? (j === run.s ? run.f : (run.t || run.f)) : "";
       const st = sts.find(r => r.s <= j && j <= r.e);
       const isPaid = flg.indexOf(j) >= 0;
       let res = null;
-      if (label || st) res = findRes(rm, d, label);
+      if (runLabel || st) res = findRes(rm, d, runLabel);
+      if (!res && longs.length) res = longs.find(r => r.ci <= d && (!r.co || d <= r.co)) || null;
+      let label = runLabel;
+      if (isLongStayRes(res)) label = (res.ci <= d && (!res.co || d <= res.co)) ? String(res.guest || "") : "";
       const air = isAirbnbRes(res);
       const cls = [];
       if (isPaid) cls.push("cal-paid");
@@ -1680,7 +1715,7 @@ function renderResCalendar() {
       if (label) cls.push("has-lbl");
       if (res) cls.push("tap");
       const attrs = res ? ` data-res="${DATA.reservations.indexOf(res)}"` : "";
-      const title = label ? ` title="${esc(label)}${air ? " · 에어비앤비" : ""} (${esc(rm)}호 ${esc(d)})"` : "";
+      const title = label ? ` title="${esc(label)}${isLongStayRes(res) ? " · " + esc(res.ci) + " ~ " + esc(res.co || "계속") : ""}${air ? " · 에어비앤비" : ""} (${esc(rm)}호 ${esc(d)})"` : "";
       return `<td class="${cls.join(" ")}"${attrs}${title}>${label ? `<span class="cal-lbl">${esc(label)}</span>` : ""}</td>`;
     }).join("");
     return `<tr><td class="room">${esc(rm)}</td>${cells}</tr>`;
@@ -2553,6 +2588,14 @@ const SHEET_ERR_MSG = {
   amount_required: "금액을 입력해 주세요.",
   no_empty_row: "「어반 실제 입금」의 빈 행(2~99행)이 없어요.",
   bad_month: "납부 대상월을 읽지 못했어요.",
+  bad_date: "지출일을 확인해 주세요.",
+  bad_category: "항목을 목록에서 골라 주세요.",
+  bad_amount: "금액을 0보다 크게 입력해 주세요.",
+  bad_cost_type: "비용 구분을 골라 주세요.",
+  bad_biz: "사업장을 골라 주세요.",
+  bad_method: "결제수단을 목록에서 골라 주세요.",
+  row_mismatch: "시트 내용이 바뀌어 처리하지 않았어요. 새로고침 후 다시 시도해 주세요.",
+  sheet_not_found: "시트에서 「지출」 탭을 찾지 못했어요.",
   unauthorized: "비밀번호가 바뀌었어요. 다시 로그인해 주세요."
 };
 function sheetErrText(res) {
@@ -2843,6 +2886,206 @@ async function submitRentAct(btn) {
   }
 }
 
+/* ══════════ 지출 추가·수정·삭제 (시트 「지출」 탭에 바로 쓰기) ══════════ */
+function suggestionCostType(cat) {
+  const tally = {};
+  (DATA.expenses || []).forEach(e => { if (e.category === cat && e.costType) tally[e.costType] = (tally[e.costType] || 0) + 1; });
+  const best = Object.keys(tally).sort((a, b) => tally[b] - tally[a])[0];
+  if (best) return best;
+  return ["월세", "관리비", "인터넷·통신비", "대출이자", "세무비", "보험료"].indexOf(cat) >= 0 ? "고정비" : "변동비";
+}
+function openExpenseModal(row) {
+  const editing = (row != null && row !== "" && !isNaN(Number(row))) ? expenseRowFor(row) : null;
+  if (row != null && row !== "" && !editing) { showToast("지출 정보를 찾지 못했어요. 새로고침 후 다시 시도해 주세요."); return; }
+  const root = document.getElementById("modal-root");
+  if (!root) return;
+  msgCtx = null; modalRes = null; sheetAct = null;
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(String(DATA.today || "")) ? DATA.today : new Date().toISOString().slice(0, 10);
+  const cat = editing ? String(editing.category || "") : "";
+  let costType = editing ? (editing.costType || suggestionCostType(cat)) : "변동비";
+  if (EXPENSE_COST_CHOICES.indexOf(costType) < 0) costType = "변동비";
+  let ctTouched = !!editing;
+  const biz = editing && EXPENSE_BIZ_CHOICES.indexOf(editing.biz) >= 0 ? editing.biz : "어반";
+  const method = editing ? String(editing.method || "") : "";
+  root.innerHTML = `
+  <div class="modal-bg" id="ex-bg">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="지출 ${editing ? "수정" : "추가"}">
+      <div class="m-head">
+        <div>
+          <div class="m-title">${editing ? "지출 수정" : "지출 추가"}</div>
+          <div class="sec-note">${editing ? `시트 「지출」 ${esc(editing.row)}행을 고쳐요.` : "저장하면 시트 「지출」 탭에 새 행으로 들어가요."}</div>
+        </div>
+        <button type="button" class="m-close" id="ex-x" aria-label="닫기">✕</button>
+      </div>
+      <div class="ar-grid">
+        <label class="ar-lb" for="ex-date">지출일</label>
+        <input class="ar-inp" id="ex-date" type="date" value="${esc(editing ? (editing.date || today) : today)}" />
+        <label class="ar-lb" for="ex-cat">항목</label>
+        <select id="ex-cat" class="sel ar-inp">
+          <option value="">항목 선택</option>
+          ${EXPENSE_CATS.map(c => `<option value="${esc(c)}"${cat === c ? " selected" : ""}>${esc(c)}</option>`).join("")}
+        </select>
+        <label class="ar-lb" for="ex-amount">금액</label>
+        <div>
+          <input class="ar-inp mono" id="ex-amount" type="text" inputmode="numeric" placeholder="예: 120,000" value="${editing ? esc(won(editing.amount)) : ""}" autocomplete="off" />
+          <div class="exp-amt-prev mono" id="ex-amount-prev">${editing ? esc(wonW(editing.amount)) : ""}</div>
+        </div>
+        <div class="ar-lb">비용 구분</div>
+        <div class="exp-seg" id="ex-ct" role="group" aria-label="비용 구분">
+          ${EXPENSE_COST_CHOICES.map(c => `<button type="button" data-ct="${esc(c)}" class="${costType === c ? "active" : ""}" aria-pressed="${costType === c}">${esc(c)}</button>`).join("")}
+        </div>
+        <label class="ar-lb" for="ex-biz">사업장</label>
+        <select id="ex-biz" class="sel ar-inp">
+          ${EXPENSE_BIZ_CHOICES.map(b => `<option value="${esc(b)}"${biz === b ? " selected" : ""}>${esc(b)}</option>`).join("")}
+        </select>
+        <label class="ar-lb" for="ex-method">결제수단</label>
+        <select id="ex-method" class="sel ar-inp">
+          <option value="">선택 안 함</option>
+          ${EXPENSE_METHOD_CHOICES.map(m => `<option value="${esc(m)}"${method === m ? " selected" : ""}>${esc(m)}</option>`).join("")}
+        </select>
+        <label class="ar-lb" for="ex-vendor">거래처</label>
+        <input class="ar-inp" id="ex-vendor" type="text" placeholder="예: 네이버페이, 이규원(덕원빌딩)" value="${esc(editing ? (editing.vendor || "") : "")}" autocomplete="off" />
+        <label class="ar-lb" for="ex-memo">메모</label>
+        <textarea class="ar-inp" id="ex-memo" rows="2" placeholder="예: 어반 12월 광고비">${esc(editing ? (editing.memo || "") : "")}</textarea>
+      </div>
+      <div class="m-actions" style="margin-top:12px">
+        <button type="button" class="btn-link primary" id="ex-save">${editing ? "수정 저장" : "저장"}</button>
+        <button type="button" class="btn-link" id="ex-cancel">취소</button>
+      </div>
+      <div class="sec-note m-foot">${editing ? "같은 행의 내용만 바꾸고 날짜·금액·사업장이 합계에 바로 반영돼요." : "항목·비용 구분·사업장·결제수단은 시트 「지출」 탭의 드롭다운 선택지와 같아요."}</div>
+    </div>
+  </div>`;
+  const $ = id => document.getElementById(id);
+  const paintCt = () => {
+    $("ex-ct").querySelectorAll("button").forEach(b => {
+      const on = b.dataset.ct === costType;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  };
+  $("ex-ct").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { costType = b.dataset.ct; ctTouched = true; paintCt(); }));
+  $("ex-cat").addEventListener("change", () => {
+    if (!ctTouched) { costType = suggestionCostType($("ex-cat").value); paintCt(); }
+  });
+  $("ex-amount").addEventListener("input", () => {
+    const el = $("ex-amount");
+    const digits = el.value.replace(/[^\d]/g, "");
+    const clean = digits ? String(Number(digits.slice(0, 9))) : "";
+    el.value = clean ? Number(clean).toLocaleString("ko-KR") : "";
+    $("ex-amount-prev").textContent = clean ? wonW(Number(clean)) : "";
+  });
+  $("ex-x").addEventListener("click", closeModal);
+  $("ex-cancel").addEventListener("click", closeModal);
+  $("ex-bg").addEventListener("click", e => { if (e.target.id === "ex-bg") closeModal(); });
+  $("ex-save").addEventListener("click", () => submitExpenseSave($("ex-save"), editing));
+  paintCt();
+}
+function readExpenseForm() {
+  const v = id => { const el = document.getElementById(id); return el ? String(el.value || "").trim() : ""; };
+  const ctBtn = document.querySelector("#ex-ct button.active");
+  return {
+    date: v("ex-date"), category: v("ex-cat"),
+    amount: Number(String(v("ex-amount")).replace(/[^\d]/g, "")) || 0,
+    costType: ctBtn ? ctBtn.dataset.ct : "", biz: v("ex-biz"),
+    method: v("ex-method"), vendor: v("ex-vendor"), memo: v("ex-memo")
+  };
+}
+async function submitExpenseSave(btn, editing) {
+  const st = readExpenseForm();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(st.date)) { showToast("지출일을 입력해 주세요."); return; }
+  if (!st.category) { showToast("항목을 선택해 주세요."); return; }
+  if (!(st.amount > 0)) { showToast("금액을 입력해 주세요."); return; }
+  if (!st.costType) { showToast("비용 구분을 선택해 주세요."); return; }
+  if (!st.biz) { showToast("사업장을 선택해 주세요."); return; }
+  if (btn.dataset.busy === "1") return;
+  btn.dataset.busy = "1";
+  const label = btn.textContent;
+  btn.textContent = editing ? "수정하는 중..." : "저장하는 중...";
+  btn.classList.add("is-off");
+  const payload = Object.assign({}, st);
+  if (editing) {
+    payload.row = Number(editing.row);
+    payload.prevDate = editing.date || "";
+    payload.prevCategory = editing.category || "";
+    payload.prevAmount = Number(editing.amount) || 0;
+  }
+  try {
+    const res = await sheetWrite(editing ? "updateExpense" : "addExpense", payload);
+    if (res && res.ok) {
+      if (res.error === "unauthorized" && typeof showLogin === "function") { showLogin("비밀번호가 바뀌었어요. 다시 입력해 주세요."); return; }
+      showToast(editing ? "지출을 수정했어요" : `지출을 추가했어요 (지출 탭 ${res.row}행)`);
+      closeModal();
+      expMonth = "전체";
+      if (expFilter !== "전체" && st.biz !== expFilter) expFilter = "전체";
+      await refreshAfterWrite();
+    } else {
+      if (res && res.error === "unauthorized" && typeof showLogin === "function") { showLogin("비밀번호가 바뀌었어요. 다시 입력해 주세요."); return; }
+      showToast(sheetErrText(res));
+      btn.dataset.busy = "";
+      btn.textContent = label;
+      btn.classList.remove("is-off");
+    }
+  } catch (e) {
+    showToast("저장하지 못했어요. 연결을 확인해 주세요.");
+    btn.dataset.busy = "";
+    btn.textContent = label;
+    btn.classList.remove("is-off");
+  }
+}
+function openExpenseDeleteModal(row) {
+  const e = expenseRowFor(row);
+  if (!e) { showToast("지출 정보를 찾지 못했어요. 새로고침 후 다시 시도해 주세요."); return; }
+  const root = document.getElementById("modal-root");
+  if (!root) return;
+  msgCtx = null; modalRes = null; sheetAct = null;
+  root.innerHTML = `
+  <div class="modal-bg" id="exd-bg">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="지출 삭제">
+      <div class="m-head">
+        <div><div class="m-title">지출 삭제</div><div class="sec-note">시트 「지출」 ${esc(e.row)}행에서 지워요. 되돌릴 수 없어요.</div></div>
+        <button type="button" class="m-close" id="exd-x" aria-label="닫기">✕</button>
+      </div>
+      <div class="m-grid">
+        <div class="m-k">지출일</div><div class="mono">${esc(e.date || "-")}</div>
+        <div class="m-k">항목</div><div><b>${esc(e.category || "-")}</b></div>
+        <div class="m-k">금액</div><div class="mono"><b>${wonW(e.amount)}</b></div>
+        <div class="m-k">사업장</div><div>${esc(e.biz || "-")}${e.costType ? " · " + esc(e.costType) : ""}</div>
+        ${e.memo ? `<div class="m-k">메모</div><div class="m-memo">${esc(e.memo)}</div>` : ""}
+      </div>
+      <div class="m-actions" style="margin-top:12px">
+        <button type="button" class="btn-link danger" id="exd-go">삭제</button>
+        <button type="button" class="btn-link" id="exd-cancel">취소</button>
+      </div>
+    </div>
+  </div>`;
+  document.getElementById("exd-x").addEventListener("click", closeModal);
+  document.getElementById("exd-cancel").addEventListener("click", closeModal);
+  document.getElementById("exd-bg").addEventListener("click", ev => { if (ev.target.id === "exd-bg") closeModal(); });
+  document.getElementById("exd-go").addEventListener("click", () => submitExpenseDelete(document.getElementById("exd-go"), e));
+}
+async function submitExpenseDelete(btn, e) {
+  if (btn.dataset.busy === "1") return;
+  btn.dataset.busy = "1";
+  const label = btn.textContent;
+  btn.textContent = "삭제하는 중...";
+  btn.classList.add("is-off");
+  try {
+    const res = await sheetWrite("deleteExpense", { row: Number(e.row), prevDate: e.date || "", prevCategory: e.category || "", prevAmount: Number(e.amount) || 0 });
+    if (res && res.ok) {
+      showToast("지출을 삭제했어요");
+      closeModal();
+      await refreshAfterWrite();
+    } else {
+      if (res && res.error === "unauthorized" && typeof showLogin === "function") { showLogin("비밀번호가 바뀌었어요. 다시 입력해 주세요."); return; }
+      showToast(sheetErrText(res));
+      btn.dataset.busy = ""; btn.textContent = label; btn.classList.remove("is-off");
+    }
+  } catch (err) {
+    showToast("삭제하지 못했어요. 연결을 확인해 주세요.");
+    btn.dataset.busy = ""; btn.textContent = label; btn.classList.remove("is-off");
+  }
+}
+
 /* ══════════ 월세 탭 (전체 | 납입 완료 | 미입금 · 이번 달/다음 달/전체) ══════════ */
 function promptRentDone(r) {
   return `어반스테이 시트 월세 관리에서 ${r.room}호 ${r.name}님 ${r.month} 월세 ${won(r.dueAmt)}원 입금 완료로 처리해주세요. (예정일 ${r.dueDate || "미정"})`;
@@ -2986,44 +3229,76 @@ function renderDeposit() {
     <div class="sec-note" style="margin-top:8px">「보증금 관리」 시트 기준 · <b>보관 중</b>(미반환) → <b>보증금 반환했음</b> · <b>미수령</b> → <b>보증금 받음</b> · 잘못 눌렀으면 <b>되돌리기</b> 버튼으로 취소할 수 있어요. 인수 보증금은 취소 버튼이 나오지 않아요.</div>`;
 }
 
-/* ══════════ 매출 탭 (손익·매출 | 지출 내역) ══════════ */
+/* ══════════ 매출 탭 (손익·매출 | 지출 내역) · 지출 탭 ══════════ */
+/* 선택지는 시트 「지출」 탭 데이터 유효성(드롭다운): B항목·E비용 구분·F사업장·G결제수단 */
+const EXPENSE_CATS = ["월세", "관리비", "청소비", "물품 구매비", "수도세", "전기세", "가스비", "인터넷·통신비", "광고비", "수리·시설비", "보험료", "세금·공과금", "대출이자", "세무비", "기타"];
+const EXPENSE_BIZ_CHOICES = ["어반", "동묘", "야탑", "공통"];
+const EXPENSE_COST_CHOICES = ["변동비", "고정비"];
+const EXPENSE_METHOD_CHOICES = ["계좌이체", "카드", "현금", "기타"];
 function pnlCellText(raw, val) {
   const s = String(raw == null ? "" : raw).trim();
   if (s === "" || s === "–" || s === "-") return "–";
   if (s.indexOf("%") >= 0) return s;
   return won(val) + "원";
 }
+function expenseMonths() {
+  const set = new Set();
+  (DATA.expenses || []).forEach(e => { const m = String(e.date || "").slice(0, 7); if (validYm(m)) set.add(m); });
+  const cm = curMonth(); if (validYm(cm)) set.add(cm);
+  return Array.from(set).sort().reverse();
+}
+function filteredExpenses() {
+  const all = DATA.expenses || [];
+  return all.filter(e => (expFilter === "전체" || e.biz === expFilter) && (expMonth === "전체" || String(e.date || "").startsWith(expMonth)));
+}
+function expenseRowFor(row) {
+  return (DATA.expenses || []).find(e => Number(e.row) === Number(row)) || null;
+}
+function renderExpenseTab() {
+  return `<div class="sec-head" style="margin-top:2px">
+      <div><div class="sec-title" style="font-size:16px">지출 내역</div><div class="sec-note">시트 「지출」 탭에 바로 추가·수정·삭제돼요.</div></div>
+    </div>` + renderExpenses();
+}
 function renderExpenses() {
   const all = DATA.expenses || [];
-  const rows = all.filter(e => expFilter === "전체" || e.biz === expFilter);
+  if (expMonth !== "전체" && !validYm(expMonth)) expMonth = "전체";
+  const rows = filteredExpenses();
   const total = rows.reduce((a, b) => a + (Number(b.amount) || 0), 0);
   const cm = curMonth();
-  const monthTotal = all.filter(e => String(e.date || "").startsWith(cm)).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+  const cmRows = rows.filter(e => String(e.date || "").startsWith(cm));
+  const monthTotal = cmRows.reduce((a, b) => a + (Number(b.amount) || 0), 0);
   const pnlExp = (DATA.pnl && DATA.pnl.expense) || 0;
+  const months = expenseMonths();
   return `
-    <div class="filters" style="margin-top:10px">
-      ${["전체", "어반", "동묘", "야탑", "공통"].map(b => `<button class="chip ${expFilter === b ? "active" : ""}" data-ef="${b}">${b}</button>`).join("")}
+    <div class="exp-tools">
+      <button type="button" class="btn-link primary" id="exp-add-btn" data-exp-add="1">+ 지출 추가</button>
+      <select id="exp-month-sel" class="sel exp-month-sel" aria-label="지출 월 선택">
+        <option value="전체"${expMonth === "전체" ? " selected" : ""}>전체 월</option>
+        ${months.map(m => `<option value="${m}"${expMonth === m ? " selected" : ""}>${esc(monthLabel(m))}</option>`).join("")}
+      </select>
+    </div>
+    <div class="filters">
+      ${["전체", "어반", "동묘", "야탑", "공통"].map(b => `<button type="button" class="chip ${expFilter === b ? "active" : ""}" data-ef="${b}">${b}</button>`).join("")}
     </div>
     <div class="kpi-grid cols-3">
-      <div class="kpi tap-card" role="button" tabindex="0" data-detail="exp_list" aria-label="표시 지출 합계 상세 보기"><div class="kpi-label">${expFilter === "전체" ? "표시 지출 합계" : expFilter + " 지출 합계"}</div><div class="kpi-val mono">${wonW(total)}</div><div class="kpi-sub">${rows.length}건</div></div>
-      <div class="kpi tap-card" role="button" tabindex="0" data-detail="m_exp" data-arg="${esc(cm)}" aria-label="${monthNum()}월 지출 상세 보기"><div class="kpi-label">${monthNum()}월 지출</div><div class="kpi-val mono">${wonW(monthTotal)}</div><div class="kpi-sub">최근 40건 중</div></div>
+      <div class="kpi tap-card" role="button" tabindex="0" data-detail="exp_list" aria-label="표시 지출 합계 상세 보기"><div class="kpi-label">${expFilter === "전체" ? "표시 지출 합계" : expFilter + " 지출 합계"}</div><div class="kpi-val mono">${wonW(total)}</div><div class="kpi-sub">${rows.length}건${expMonth === "전체" ? "" : " · " + esc(monthLabel(expMonth))}</div></div>
+      <div class="kpi tap-card" role="button" tabindex="0" data-detail="m_exp" data-arg="${esc(cm)}" aria-label="${monthNum()}월 지출 상세 보기"><div class="kpi-label">${monthNum()}월 지출</div><div class="kpi-val mono">${wonW(monthTotal)}</div><div class="kpi-sub">${cmRows.length}건 · 시트 등록분</div></div>
       <div class="kpi tap-card" role="button" tabindex="0" data-detail="m_exp" data-arg="${esc((DATA.pnl && DATA.pnl.month) || cm)}" aria-label="손익표 예상 지출 상세 보기"><div class="kpi-label">손익표 예상 지출</div><div class="kpi-val mono">${wonW(pnlExp)}</div><div class="kpi-sub">${esc((DATA.pnl && DATA.pnl.month) || cm)} 기준</div></div>
     </div>
     <div class="card">
       <div class="row-list">
-        ${rows.length ? rows.map(e => `<div class="exp-row">
+        ${rows.length ? rows.map(e => `<div class="exp-row" data-exp-row="${esc(e.row || "")}">
           <div class="exp-main">
-            <div class="exp-top"><b>${esc(e.category || "-")}</b><span class="badge b-gray">${esc(e.biz || "-")}</span></div>
+            <div class="exp-top"><b>${esc(e.category || "-")}</b><span class="badge b-gray">${esc(e.biz || "-")}</span>${e.costType ? `<span class="badge ${e.costType === "고정비" ? "b-blue" : "b-amber"}">${esc(e.costType)}</span>` : ""}</div>
             <div class="sec-note mono" style="white-space:normal">${esc(e.date || "-")}${e.memo ? " · " + esc(e.memo) : ""}</div>
+            ${(e.vendor || e.method) ? `<div class="sec-note" style="white-space:normal">${e.vendor ? "거래처 " + esc(e.vendor) : ""}${e.vendor && e.method ? " · " : ""}${e.method ? "결제 " + esc(e.method) : ""}</div>` : ""}
+            ${e.row ? `<div class="exp-acts"><button type="button" class="exp-btn" data-exp-edit="${esc(e.row)}">수정</button><button type="button" class="exp-btn danger" data-exp-del="${esc(e.row)}">삭제</button></div>` : ""}
           </div>
           <div class="exp-amt mono">${wonW(e.amount)}</div>
         </div>`).join("") : `<div class="sec-note">조건에 맞는 지출이 없어요.</div>`}
       </div>
     </div>
-    <div class="sec-note" style="margin-top:6px">최근 40건까지 보여줘요. 전체 지출은 시트 「지출」 탭에서 확인돼요.</div>
-    <div class="action-bar">
-      <a class="btn-link primary" href="prompt:어반스테이 지출 시트에 새 지출을 등록해주세요. (날짜·항목·금액·내역·사업장 알려줄게)">지출 등록 요청</a>
-    </div>`;
+    <div class="sec-note" style="margin-top:6px">시트 「지출」 탭 ${all.length}건${expMonth === "전체" ? "" : " · " + esc(monthLabel(expMonth)) + "만 보는 중"} · 수정·삭제하면 시트에 바로 반영돼요.</div>`;
 }
 /* ── 매출 탭 · 월 선택 줄 (월별·일별 공용 스타일) ── */
 function pnlMonthBar(ym, isCur, atMin, atMax) {
@@ -3961,7 +4236,7 @@ function openDetailModal(kind, arg, focus) {
       + (pnlRow ? dSection(`월별 손익표 항목별 (어반스테이 · ${esc(pnlRow.month)})`, dList(exItems.map(it => dItem(esc(it.label), it.label === "세금·공과금" ? "공과금 200만 원 예상 상한 보정 포함" : "", wonW(it.urban))).join("") ) + `<div class="d-total"><span>등록·예상 지출 합계</span><span class="mono">${wonW(pnlRow.expense)}</span></div>`) : `<div class="sec-note" style="margin-top:8px">이 달의 월세·청소비 등 항목별 지출 분해는 시트 「월별 손익표」 조회월을 ${esc(ym)}로 바꾸면 볼 수 있어요.</div>`)
       + dSection(`「지출」 시트 등록분 (어반 · ${expRows.length}건 · ${wonW(regSum)})`, dList(expRows.map(e => dItem(`${esc(e.category || "-")} <span class="badge b-gray">${esc(e.costType || "-")}</span>`, `<span class="mono">${esc(e.date || "-")}</span>${e.memo ? " · " + esc(e.memo) : ""}${e.vendor ? " · " + esc(e.vendor) : ""}`, wonW(e.amount))).join("")), "이 달 지출 시트에 어반 등록분이 없어요.")
       + (exp > 0 && Math.abs(exp - regSum) >= 1 ? `<div class="warn-note">「지출」 시트 어반 등록분 합계 ${wonW(regSum)}과 운영비 ${wonW(exp)}의 차이 ${wonW(Math.abs(exp - regSum))}은 월별 손익표에 예상으로 잡힌 항목(청소비·공과금 보정·기타 등)이거나 아직 등록되지 않은 지출이에요.</div>` : "")
-      + `<div class="sec-note m-foot">운영비 = 고정비 + 변동비 (시트 「월별 수익」 기준 · 공과금 200만 원 예상 상한 보정 포함) · 「지출」 시트는 최근 40건 기준이에요.</div>`;
+      + `<div class="sec-note m-foot">운영비 = 고정비 + 변동비 (시트 「월별 수익」 기준 · 공과금 200만 원 예상 상한 보정 포함) · 「지출」 시트 등록분 기준이에요.</div>`;
   } else if (kind === "m_profit") {
     const p = profitRowFor(ym);
     const mp = monthPnl(ym);
@@ -4025,13 +4300,13 @@ function openDetailModal(kind, arg, focus) {
         + `<div class="d-jump"><button type="button" class="chip" data-detail-open="m_profit" data-arg="${esc(m)}">잠정 순수익 내역</button><button type="button" class="chip" data-detail-open="m_exp" data-arg="${esc(m)}">운영비 내역</button></div>`
       : `<div class="d-empty">시트 손익표 데이터가 없어요.</div>`;
   } else if (kind === "exp_list") {
-    const rows = (DATA.expenses || []).filter(e => expFilter === "전체" || e.biz === expFilter);
+    const rows = filteredExpenses();
     const total = rows.reduce((a, b) => a + (Number(b.amount) || 0), 0);
     title = expFilter === "전체" ? "표시 지출 합계" : `${expFilter} 지출 합계`;
-    sub = "시트 「지출」 최근 40건 기준";
+    sub = `시트 「지출」 ${expMonth === "전체" ? "전체" : monthLabel(expMonth)} 기준`;
     body = `<div class="dialog-tags">${dBadge("b-gray", `합계 ${wonW(total)}`)}${dBadge("b-gray", `${rows.length}건`)}</div>`
       + dSection(`지출 내역 (${rows.length}건 · ${wonW(total)})`, dList(rows.map(e => dItem(`${esc(e.category || "-")} <span class="badge b-gray">${esc(e.biz || "-")}</span>`, `<span class="mono">${esc(e.date || "-")}</span> · ${esc(e.costType || "-")}${e.memo ? " · " + esc(e.memo) : ""}${e.vendor ? " · " + esc(e.vendor) : ""}`, wonW(e.amount))).join("")), "조건에 맞는 지출이 없어요.")
-      + `<div class="sec-note m-foot">최근 40건까지 보여줘요 · 전체 지출은 시트 「지출」 탭에서 확인돼요.</div>`;
+      + `<div class="sec-note m-foot">지출 탭에서 고른 월·사업장 조건과 같아요 · 전체 지출은 시트 「지출」 탭에서 확인돼요.</div>`;
   } else if (kind === "d_stay" || kind === "d_fee" || kind === "d_deposit" || kind === "d_total") {
     const d = date, ymD = d.slice(0, 7);
     const stayMap = stayAllocationInMonth(ymD), depMap = depositsInMonth(ymD);
@@ -4124,6 +4399,7 @@ function renderView() {
   else if (curTab === "rent") v.innerHTML = renderRent();
   else if (curTab === "deposit") v.innerHTML = renderDeposit();
   else if (curTab === "profit") v.innerHTML = renderProfit();
+  else if (curTab === "expenses") v.innerHTML = renderExpenseTab();
   else if (curTab === "applications") v.innerHTML = renderApplications();
   else if (curTab === "checks") v.innerHTML = renderChecks();
 
@@ -4160,6 +4436,11 @@ function renderView() {
   v.querySelectorAll("[data-rent-act]").forEach(b => b.addEventListener("click", () => openRentActModal(b.dataset.rentAct, Number(b.dataset.row))));
   v.querySelectorAll("[data-depf]").forEach(b => b.addEventListener("click", () => { depositFilter = b.dataset.depf; renderView(); }));
   v.querySelectorAll("[data-ef]").forEach(b => b.addEventListener("click", () => { expFilter = b.dataset.ef; renderView(); }));
+  v.querySelectorAll("[data-exp-add]").forEach(b => b.addEventListener("click", () => openExpenseModal(null)));
+  v.querySelectorAll("[data-exp-edit]").forEach(b => b.addEventListener("click", () => openExpenseModal(Number(b.dataset.expEdit))));
+  v.querySelectorAll("[data-exp-del]").forEach(b => b.addEventListener("click", () => openExpenseDeleteModal(Number(b.dataset.expDel))));
+  const expMonthSel = document.getElementById("exp-month-sel");
+  if (expMonthSel) expMonthSel.addEventListener("change", () => { expMonth = expMonthSel.value || "전체"; renderView(); });
   v.querySelectorAll("[data-profitmode]").forEach(b => b.addEventListener("click", () => {
     const m = b.dataset.profitmode;
     profitMode = (m === "exp" || m === "daily") ? m : "pnl";
@@ -4384,7 +4665,17 @@ async function loadExtra() {
     if (!res.ok) return;
     const j = await res.json();
     mergeData(j);
+    await loadExpensesAll();
     renderView();
+  } catch (e) { /* ignore */ }
+}
+/* 미니앱: api/load·api/refresh 의 expenses 는 64KB 제한 때문에 40건·축약본 → 행 번호·비용구분·결제수단·거래처가 있는 전체 지출을 받아 둔다. */
+async function loadExpensesAll() {
+  try {
+    const res = await fetch("api/expenses");
+    if (!res.ok) return;
+    const j = await res.json();
+    if (j && Array.isArray(j.expenses)) DATA.expenses = j.expenses;
   } catch (e) { /* ignore */ }
 }
 
@@ -4398,6 +4689,7 @@ async function doRefresh() {
     mergeData(core);
     let extraOk = false;
     if (re && re.ok) { mergeData(await re.json()); extraOk = true; }
+    await loadExpensesAll();
     st.textContent = core.fresh === false ? "갱신 실패(이전 값)" : `${extraOk ? (DATA.refreshedAt || "완료") + " 갱신" : "일부 갱신"}`;
     renderView();
   } catch (e) {
@@ -4405,6 +4697,7 @@ async function doRefresh() {
   }
 }
 
+document.querySelectorAll("[data-bar-exp-add]").forEach(b => b.addEventListener("click", () => openExpenseModal(null)));
 /* ══════════ 웹 전용: 접속 비밀번호 · Apps Script API · PWA ══════════ */
 const API_BASE = "https://script.google.com/macros/s/AKfycbxnkLxI5KbhBAt3QJwRR1ZbxwQ5e1OnPLFWuVhH85Miovzu-ANaNc8MTGbkdRd9dEcu/exec";
 const TOKEN_KEY = "ub_web_token";
