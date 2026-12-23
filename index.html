@@ -596,23 +596,22 @@ if (!Array.isArray(DATA.shortRentals)) DATA.shortRentals = [];
 if (!Array.isArray(DATA.actualDeposits)) DATA.actualDeposits = [];
 
 const TABS = [
-  ["today", "오늘"],
   ["calendar", "달력"],
-  ["shortcal", "단기 달력"],
   ["reservations", "예약"],
   ["rooms", "호실"],
-  ["clean", "청소"],
-  ["rent", "월세"],
-  ["deposit", "보증금"],
+  ["applications", "입실"],
+  ["today", "오늘"],
   ["profit", "매출"],
   ["expenses", "지출"],
-  ["applications", "입실"],
+  ["rent", "월세"],
+  ["deposit", "보증금"],
+  ["shortcal", "단기 달력"],
   ["checks", "점검"]
 ];
 const DEFAULT_ROOMS = ["201","202","203","204","205","206","207","208","209","210","301","302","303","304","305","306","307","308","309","310"];
 
-let curTab = sessionStorage.getItem("ub_tab") || "today";
-if (!TABS.some(t => t[0] === curTab)) curTab = "today";
+let curTab = sessionStorage.getItem("ub_tab") || "calendar";
+if (!TABS.some(t => t[0] === curTab)) curTab = "calendar";
 let resQuery = "", resFilter = "staying", expFilter = "전체", expMonth = "전체", calStartOffset = 0;
 let resMode = sessionStorage.getItem("ub_resmode") === "short" ? "short" : "urban";
 let srFilter = "staying";    // staying | upcoming | all

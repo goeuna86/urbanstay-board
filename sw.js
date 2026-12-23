@@ -1,5 +1,5 @@
 /* 어반스테이 운영보드 — 오프라인에서도 앱 껍데기가 열리도록 하는 최소 서비스워커 */
-const CACHE = 'urbanstay-board-v1';
+const CACHE = 'urbanstay-board-v2';
 const ASSETS = [
   './',
   './index.html',
