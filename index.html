@@ -511,6 +511,11 @@
   .login-hint { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 11.5px; line-height: 1.6; color: var(--muted); }
   #btn-logout { color: var(--muted); }
   @media (max-width: 420px) { .head-right { gap: 6px; } #btn-logout { padding: 6px 9px; } }
+  /* 동기화 실패 안내 띠 — 지금 보이는 이전 값은 그대로 두고 실패를 알린다 */
+  .sync-banner { display: none; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--red); border-radius: 12px; background: var(--red-soft); color: var(--red); font-size: 12.5px; font-weight: 700; line-height: 1.4; }
+  .sync-banner.on { display: flex; }
+  .sync-banner-msg { flex: 1 1 auto; min-width: 0; }
+  .sync-banner-btn { flex: 0 0 auto; min-height: 40px; padding: 0 12px; border: 1px solid currentColor; border-radius: 10px; background: transparent; color: inherit; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; }
 
 </style>
 </head>
@@ -530,6 +535,7 @@
   </header>
 
   <nav class="nav" id="nav"></nav>
+  <div id="sync-banner" class="sync-banner" role="status"></div>
   <div id="view"></div>
 
   <div class="action-bar">
@@ -642,6 +648,38 @@ let revDay = "";          // 일별 수익에서 고른 날짜(YYYY-MM-DD)
 let todayRevMode = sessionStorage.getItem("ub_todayrev") === "month" ? "month" : "day";
 let todayRevDate = "";
 let todayRevMonth = "";
+/* 검색칸 한글 조합(IME) 보호: 조합 중에는 화면 전체를 다시 그리지 않는다 */
+let imeComposing = false;
+let pendingRenderView = false;
+function flushPendingRender() {
+  if (imeComposing || !pendingRenderView) return;
+  pendingRenderView = false;
+  renderView();
+}
+/* 검색칸 입력 처리 — 조합 중(input 이벤트)에는 거르지 않고, 조합이 끝나면(compositionend) 바로 거른다.
+   화면 전체(renderView)를 다시 그리지 않고 목록·칩만 바꿔 검색칸 DOM과 커서를 유지한다. */
+function bindSearchInput(el, getVal, setVal, updateFn, onText) {
+  if (!el) return;
+  let composing = false;
+  const apply = () => {
+    const v = el.value;
+    setVal(v);
+    if (onText) onText(v);
+    updateFn();
+  };
+  el.addEventListener("compositionstart", () => { composing = true; imeComposing = true; });
+  el.addEventListener("compositionend", () => {
+    composing = false; imeComposing = false;
+    apply();
+    flushPendingRender();
+  });
+  el.addEventListener("input", e => {
+    if (composing || imeComposing || (e && (e.isComposing || e.inputType === "insertCompositionText"))) return;
+    apply();
+  });
+  el.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); el.blur(); } });
+  if (getVal() !== el.value) el.value = getVal();
+}
 
 const won = n => Number(n || 0).toLocaleString("ko-KR");
 const wonW = n => won(n) + "원";
@@ -2192,46 +2230,76 @@ function renderReservations() {
   return sw + (mode === "short" ? renderShortRentals() : renderUrbanReservations());
 }
 
-function renderUrbanReservations() {
+/* 검색어가 있으면 필터(투숙 중 등)와 상관없이 전체에서 찾는다 — 방금 넣은 '입실 예정' 예약이
+   '투숙 중' 필터 때문에 검색해도 안 보이는 일을 막는다. */
+function urbanResData() {
   const q = String(resQuery || "").trim().toLowerCase();
   const matchesQuery = r => !q || [r.room, r.guest, r.channel, r.code, r.memo].join(" ").toLowerCase().includes(q);
-  const all = DATA.reservations.map((r, i) => ({ r, i })).filter(({ r }) => matchesQuery(r));
+  const all = (DATA.reservations || []).map((r, i) => ({ r, i })).filter(({ r }) => matchesQuery(r));
   const staying = all.filter(({ r }) => isStayingRes(r));
   const upcoming = all.filter(({ r }) => isUpcomingRes(r));
   const cancel = all.filter(({ r }) => r.status === "취소");
   const counts = { staying: staying.length, upcoming: upcoming.length, all: all.length, cancel: cancel.length };
+  const activeFilter = q ? "all" : resFilter;
   let list;
-  if (resFilter === "staying") list = staying.slice().sort(resRoomCmp);
-  else if (resFilter === "upcoming") list = upcoming.slice().sort((a, b) => String(a.r.ci).localeCompare(String(b.r.ci)) || resRoomCmp(a, b));
-  else if (resFilter === "cancel") list = cancel.slice();
+  if (activeFilter === "staying") list = staying.slice().sort(resRoomCmp);
+  else if (activeFilter === "upcoming") list = upcoming.slice().sort((a, b) => String(a.r.ci).localeCompare(String(b.r.ci)) || resRoomCmp(a, b));
+  else if (activeFilter === "cancel") list = cancel.slice();
   else list = all;
+  const filterNote = q ? `'${String(resQuery).trim()}' 검색 결과 · 전체 예약 ${counts.all}건`
+    : resFilter === "staying" ? "오늘 머무는 중인 예약 · 호실 순"
+    : resFilter === "upcoming" ? "오늘 이후 입실 예약 · 입실일 빠른 순"
+    : resFilter === "cancel" ? "취소된 예약"
+    : "전체 예약(지난 투숙·취소 포함)";
   const chips = [
     ["staying", `투숙 중(${counts.staying})`],
     ["upcoming", `입실 예정(${counts.upcoming})`],
     ["all", `전체(${counts.all})`],
     ["cancel", `취소(${counts.cancel})`]
   ];
-  const filterNote = resFilter === "staying" ? "오늘 머무는 중인 예약 · 호실 순"
-    : resFilter === "upcoming" ? "오늘 이후 입실 예약 · 입실일 빠른 순"
-    : resFilter === "cancel" ? "취소된 예약"
-    : "전체 예약(지난 투숙·취소 포함)";
-
-  return `
-    <div class="filters">
-      <input class="search-inp" id="res-q" placeholder="게스트·호실·예약코드 검색" value="${esc(resQuery)}" />
-      ${chips.map(([k, l]) => `<button class="chip ${resFilter === k ? "active" : ""}" data-rf="${k}">${l}</button>`).join("")}
-    </div>
-    <div class="sec-note" style="margin-bottom:8px">${filterNote} · 카드를 탭하면 방 이동·정산 완료·청소 완료·예약 취소·안내 보내기를 할 수 있어요.</div>
-    <div class="res-list">
-      ${list.slice(0, 80).map(({ r, i }) => {
-        const st = resDisplayState(r);
-        return `<button type="button" class="res-card" data-res="${i}">
+  return { q, counts, activeFilter, list, filterNote, chips };
+}
+function urbanResCardsHtml(list) {
+  return list.slice(0, 80).map(({ r, i }) => {
+    const st = resDisplayState(r);
+    return `<button type="button" class="res-card" data-res="${i}">
           <div class="res-top"><span class="res-guest">${esc(r.guest)}</span><span class="badge ${st.cls}">${esc(st.label)}</span></div>
           <div class="res-meta mono"><b>${esc(r.room)}호</b> · ${esc(r.ci || "-")} ~ ${esc(r.co || "장기")} · ${esc(r.channel || "-")} · ${wonW(r.amount)}</div>
         </button>`;
-      }).join("")}
-      ${!list.length ? `<div class="card"><div class="sec-note">조건에 맞는 예약이 없어요.</div></div>` : ""}
-    </div>`;
+  }).join("") + (!list.length ? `<div class="card"><div class="sec-note">조건에 맞는 예약이 없어요.</div></div>` : "");
+}
+function bindResCards(root) {
+  (root || document).querySelectorAll("[data-res]").forEach(el => el.addEventListener("click", e => {
+    if (e.target.closest && e.target.closest("a")) return;
+    openResModal(Number(el.dataset.res));
+  }));
+}
+/* 검색어 입력 중에는 목록·칩·안내문만 바꾼다. 검색칸(input)과 칩 버튼 DOM은 그대로 두어
+   한글 조합(IME)이 끊기지 않게 한다. */
+function updateUrbanResList() {
+  const listEl = document.getElementById("res-list");
+  if (!listEl) { renderView(); return; }
+  const v = urbanResData();
+  listEl.innerHTML = urbanResCardsHtml(v.list);
+  bindResCards(listEl);
+  const noteEl = document.getElementById("res-note");
+  if (noteEl) noteEl.textContent = v.filterNote + " · 카드를 탭하면 방 이동·정산 완료·청소 완료·예약 취소·안내 보내기를 할 수 있어요.";
+  v.chips.forEach(([k, l]) => {
+    const b = document.querySelector(`[data-rf="${k}"]`);
+    if (!b) return;
+    b.textContent = l;
+    b.classList.toggle("active", resFilter === k);
+  });
+}
+function renderUrbanReservations() {
+  const v = urbanResData();
+  return `
+    <div class="filters">
+      <input class="search-inp" id="res-q" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="게스트·호실·예약코드 검색" value="${esc(resQuery)}" />
+      ${v.chips.map(([k, l]) => `<button class="chip ${resFilter === k ? "active" : ""}" data-rf="${k}">${l}</button>`).join("")}
+    </div>
+    <div class="sec-note" id="res-note" style="margin-bottom:8px">${v.filterNote} · 카드를 탭하면 방 이동·정산 완료·청소 완료·예약 취소·안내 보내기를 할 수 있어요.</div>
+    <div class="res-list" id="res-list">${urbanResCardsHtml(v.list)}</div>`;
 }
 
 /* ══════════ 단기임대(동묘·야탑) ══════════ */
@@ -2303,17 +2371,19 @@ function renderShortRentals() {
 
   return `
     <div class="filters">
-      <input class="search-inp" id="sr-q" placeholder="게스트·지점·채널·메모 검색" value="${esc(srQuery)}" />
+      <input class="search-inp" id="sr-q" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="게스트·지점·채널·메모 검색" value="${esc(srQuery)}" />
       ${stateChips.map(([k, l]) => `<button class="chip ${srFilter === k ? "active" : ""}" data-srf="${k}">${l}</button>`).join("")}
     </div>
     <div class="filters">
       ${branchChips.map(([k, l]) => `<button class="chip ${srBranch === k ? "active" : ""}" data-srb="${esc(k)}">${l}</button>`).join("")}
     </div>
-    <div class="sec-note" style="margin-bottom:8px">${filterNote} · 카드를 탭하면 정산완료·청소 완료 요청과 안내 문자/카톡을 바로 보낼 수 있어요.</div>
-    <div class="res-list">
-      ${list.slice(0, 80).map(({ s, i }) => {
-        const st = srState(s);
-        return `<button type="button" class="res-card" data-sr="${i}">
+    <div class="sec-note" id="sr-note" style="margin-bottom:8px">${filterNote} · 카드를 탭하면 정산완료·청소 완료 요청과 안내 문자/카톡을 바로 보낼 수 있어요.</div>
+    <div class="res-list" id="sr-list">${srCardsHtml(list)}</div>`;
+}
+function srCardsHtml(list) {
+  return list.slice(0, 80).map(({ s, i }) => {
+    const st = srState(s);
+    return `<button type="button" class="res-card" data-sr="${i}">
           <div class="res-top">
             <span class="res-guest"><span class="badge b-gray" style="margin-right:5px">${esc(s.branch)}</span>${esc(s.guest)}</span>
             <span class="row-badges"><span class="badge ${st.cls}">${esc(st.label)}</span>${srSettled(s) ? `<span class="badge b-green">정산완료</span>` : `<span class="badge b-amber">정산 전</span>`}</span>
@@ -2321,9 +2391,40 @@ function renderShortRentals() {
           <div class="res-meta mono">${esc(s.channel || "-")} · ${esc(s.ci || "-")} ~ ${esc(s.co || "-")} · 총이용료 ${wonW(s.total)}</div>
           <div class="res-meta mono">정산금 ${wonW(s.payout)}${s.settleDate ? ` (${esc(s.settleDate)})` : ""} · 청소 ${s.cleanDate ? esc(shortMD(s.cleanDate)) : "미정"}</div>
         </button>`;
-      }).join("")}
-      ${!list.length ? `<div class="card"><div class="sec-note">조건에 맞는 단기임대 예약이 없어요.</div></div>` : ""}
-    </div>`;
+  }).join("") + (!list.length ? `<div class="card"><div class="sec-note">조건에 맞는 단기임대 예약이 없어요.</div></div>` : "");
+}
+/* 단기임대 검색도 입력칸을 다시 그리지 않고 목록만 바꾼다(한글 조합 유지). */
+function updateShortResList() {
+  const listEl = document.getElementById("sr-list");
+  if (!listEl) { renderView(); return; }
+  const q = String(srQuery || "").trim().toLowerCase();
+  const branchBase = (DATA.shortRentals || []).map((s, i) => ({ s, i }))
+    .filter(({ s }) => srBranch === "all" || s.branch === srBranch);
+  const searchBase = branchBase.filter(({ s }) => !q || [s.branch, s.channel, s.guest, s.status, s.memo].join(" ").toLowerCase().includes(q));
+  const staying = searchBase.filter(({ s }) => srState(s).key === "staying");
+  const upcoming = searchBase.filter(({ s }) => srState(s).key === "upcoming");
+  const counts = { staying: staying.length, upcoming: upcoming.length, all: searchBase.length };
+  const activeFilter = q ? "all" : srFilter;
+  let list;
+  if (activeFilter === "staying") list = staying.slice().sort((a, b) => String(a.s.co || "9999").localeCompare(String(b.s.co || "9999")) || String(a.s.branch).localeCompare(String(b.s.branch)));
+  else if (activeFilter === "upcoming") list = upcoming.slice().sort((a, b) => String(a.s.ci).localeCompare(String(b.s.ci)) || String(a.s.branch).localeCompare(String(b.s.branch)));
+  else list = searchBase.slice().sort((a, b) => String(b.s.ci || "0000").localeCompare(String(a.s.ci || "0000")) || a.i - b.i);
+  listEl.innerHTML = srCardsHtml(list);
+  listEl.querySelectorAll("[data-sr]").forEach(el => el.addEventListener("click", () => openShortModal(Number(el.dataset.sr))));
+  const noteEl = document.getElementById("sr-note");
+  if (noteEl) {
+    const filterNote = q ? `'${String(srQuery).trim()}' 검색 결과 · 전체 단기임대 ${counts.all}건`
+      : srFilter === "staying" ? "지금 머무는 중인 단기임대 · 퇴실일 빠른 순"
+      : srFilter === "upcoming" ? "오늘 이후 입실 예약 · 입실일 빠른 순"
+      : "전체 단기임대(지난 이용·위약금 포함) · 최근 입실 순";
+    noteEl.textContent = filterNote + " · 카드를 탭하면 정산완료·청소 완료 요청과 안내 문자/카톡을 바로 보낼 수 있어요.";
+  }
+  [["staying", `투숙 중(${counts.staying})`], ["upcoming", `입실 예정(${counts.upcoming})`], ["all", `전체(${counts.all})`]].forEach(([k, l]) => {
+    const b = document.querySelector(`[data-srf="${k}"]`);
+    if (!b) return;
+    b.textContent = l;
+    b.classList.toggle("active", srFilter === k);
+  });
 }
 
 function openShortModal(idx) {
@@ -4388,7 +4489,13 @@ function bindMsgOpenButtons(v) {
 }
 
 function renderView() {
+  if (imeComposing) { pendingRenderView = true; return; }
   const v = document.getElementById("view");
+  /* 검색칸에 커서를 두고 타이핑하는 중에 새로고침으로 화면이 다시 그려지면 커서·키보드가 풀린다 → 되돌려 준다 */
+  const ae0 = document.activeElement;
+  const keepFocusId = ae0 && (ae0.id === "res-q" || ae0.id === "sr-q") ? ae0.id : "";
+  let keepSelS = null, keepSelE = null;
+  if (keepFocusId) { try { keepSelS = ae0.selectionStart; keepSelE = ae0.selectionEnd; } catch (e0) {} }
   if (curTab === "today") v.innerHTML = renderToday();
   else if (curTab === "calendar") v.innerHTML = renderCalendar();
   else if (curTab === "shortcal") v.innerHTML = renderShortCalendar();
@@ -4402,10 +4509,7 @@ function renderView() {
   else if (curTab === "applications") v.innerHTML = renderApplications();
   else if (curTab === "checks") v.innerHTML = renderChecks();
 
-  v.querySelectorAll("[data-res]").forEach(el => el.addEventListener("click", e => {
-    if (e.target.closest && e.target.closest("a")) return;
-    openResModal(Number(el.dataset.res));
-  }));
+  bindResCards(v);
   v.querySelectorAll("[data-resmode]").forEach(b => b.addEventListener("click", () => {
     resMode = b.dataset.resmode === "short" ? "short" : "urban";
     sessionStorage.setItem("ub_resmode", resMode);
@@ -4415,7 +4519,7 @@ function renderView() {
   v.querySelectorAll("[data-srb]").forEach(b => b.addEventListener("click", () => { srBranch = b.dataset.srb; renderView(); }));
   v.querySelectorAll("[data-sr]").forEach(el => el.addEventListener("click", () => openShortModal(Number(el.dataset.sr))));
   const sqEl = document.getElementById("sr-q");
-  if (sqEl) sqEl.addEventListener("input", e => { srQuery = e.target.value; renderView(); const q3 = document.getElementById("sr-q"); if (q3) { q3.focus(); q3.setSelectionRange(q3.value.length, q3.value.length); } });
+  if (sqEl) bindSearchInput(sqEl, () => srQuery, v2 => { srQuery = v2; if (String(v2).trim() && srFilter !== "all") srFilter = "all"; }, updateShortResList);
   v.querySelectorAll(".chk-item").forEach(el => el.addEventListener("click", async () => {
     const id = el.dataset.id;
     const next = localStorage.getItem(id) === "1" ? "0" : "1";
@@ -4427,7 +4531,7 @@ function renderView() {
     renderView();
   }));
   const qEl = document.getElementById("res-q");
-  if (qEl) qEl.addEventListener("input", e => { resQuery = e.target.value; renderView(); const q2 = document.getElementById("res-q"); if (q2) { q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); } });
+  if (qEl) bindSearchInput(qEl, () => resQuery, v2 => { resQuery = v2; if (String(v2).trim() && resFilter !== "all") resFilter = "all"; }, updateUrbanResList);
   v.querySelectorAll("[data-rf]").forEach(b => b.addEventListener("click", () => { resFilter = b.dataset.rf; renderView(); }));
   v.querySelectorAll("[data-rentpay]").forEach(b => b.addEventListener("click", () => { rentPay = b.dataset.rentpay; renderView(); }));
   v.querySelectorAll("[data-rentmonth]").forEach(b => b.addEventListener("click", () => { rentMonth = b.dataset.rentmonth; renderView(); }));
@@ -4644,6 +4748,13 @@ function renderView() {
       renderView();
     }
   });
+  if (keepFocusId) {
+    const f0 = document.getElementById(keepFocusId);
+    if (f0) {
+      try { f0.focus({ preventScroll: true }); } catch (e1) { try { f0.focus(); } catch (e2) {} }
+      try { if (keepSelS != null) f0.setSelectionRange(keepSelS, keepSelE); } catch (e3) {}
+    }
+  }
   if (curTab === "calendar" || curTab === "shortcal") scrollCalToToday();
 }
 
@@ -4678,21 +4789,37 @@ async function loadExpensesAll() {
   } catch (e) { /* ignore */ }
 }
 
+/* 응답이 영영 안 오면(폰 절전·네트워크 끊김) '동기화 중...'에서 멈추지 않게 시간 제한을 둔다 */
+function fetchTimeout(url, opts, ms) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms || 30000);
+  return fetch(url, Object.assign({}, opts || {}, { signal: ctl.signal })).finally(() => clearTimeout(t));
+}
+
+let miniRefreshBusy = false;
+let miniRefreshQueued = false;
 async function doRefresh() {
   const st = document.getElementById("sync-status");
-  st.textContent = "동기화 중...";
+  if (miniRefreshBusy) { miniRefreshQueued = true; return; }
+  miniRefreshBusy = true;
+  if (st) st.textContent = "동기화 중...";
   try {
-    const [rc, re] = await Promise.all([fetch("api/refresh"), fetch("api/extra")]);
+    const [rc, re] = await Promise.all([fetchTimeout("api/refresh", null, 30000), fetchTimeout("api/extra", null, 30000)]);
     if (!rc.ok) throw new Error("refresh failed");
     const core = await rc.json();
     mergeData(core);
     let extraOk = false;
     if (re && re.ok) { mergeData(await re.json()); extraOk = true; }
     await loadExpensesAll();
-    st.textContent = core.fresh === false ? "갱신 실패(이전 값)" : `${extraOk ? (DATA.refreshedAt || "완료") + " 갱신" : "일부 갱신"}`;
+    if (st) st.textContent = core.fresh === false ? "갱신 실패(이전 값)" : `${extraOk ? (DATA.refreshedAt || "완료") + " 갱신" : "일부 갱신"}`;
     renderView();
   } catch (e) {
-    st.textContent = "연결 오류";
+    /* 실패해도 지금 보이던 목록은 그대로 둔다 */
+    if (st) st.textContent = DATA.refreshedAt ? `연결 오류 · 이전 값(${DATA.refreshedAt})` : "연결 오류";
+    if (typeof showToast === "function") showToast("시트 동기화에 실패했어요. 이전 값을 보여 주고 있어요.");
+  } finally {
+    miniRefreshBusy = false;
+    if (miniRefreshQueued) { miniRefreshQueued = false; setTimeout(doRefresh, 0); }
   }
 }
 
@@ -4702,27 +4829,78 @@ const API_BASE = "https://script.google.com/macros/s/AKfycbxnkLxI5KbhBAt3QJwRR1Z
 const TOKEN_KEY = "ub_web_token";
 let lastSyncAt = 0;
 let syncBusy = false;
+let syncQueued = false;      // 동기화 중에 새로고침 요청이 오면(예약 추가 직후 등) 끝난 뒤 한 번 더 돈다
+let reqSeq = 0;             // 늦게 시작한 요청의 값이 이기도록(load/refresh 경쟁 방지)
+let appliedSeq = 0;
+const WEB_CACHE_KEY = "ub_web_cache_v1";
+const WEB_DATA_KEYS = ["today", "kpis", "roomStatus", "reservations", "rents", "expenses", "profits", "applications", "checks", "deposits", "shortRentals", "calendar", "cleaningCalendar", "pnl", "actualDeposits", "priorUnpaid", "integrated", "refreshedAt", "hasExtra"];
 
 function getToken() { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } }
 function setToken(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
 
-async function apiGet(params) {
-  const qs = new URLSearchParams(params).toString();
-  const res = await fetch(API_BASE + "?" + qs, { method: "GET", cache: "no-store" });
-  if (!res.ok) throw new Error("http_" + res.status);
-  const txt = await res.text();
-  try { return JSON.parse(txt); } catch (e) { throw new Error("bad_json"); }
+/* 마지막으로 받은 시트 값을 기기에 저장해 둔다 → 열자마자·연결이 끊겨도 목록이 빈 0건으로 보이지 않는다 */
+function readWebCache() {
+  try {
+    const s = localStorage.getItem(WEB_CACHE_KEY);
+    if (!s) return null;
+    const j = JSON.parse(s);
+    if (!j || typeof j !== "object") return null;
+    normalizeData(j);
+    return j;
+  } catch (e) { return null; }
 }
-async function apiPost(body) {
-  const res = await fetch(API_BASE, {
-    method: "POST",
-    headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify(body),
-    redirect: "follow"
-  });
-  if (!res.ok) throw new Error("http_" + res.status);
-  const txt = await res.text();
-  try { return JSON.parse(txt); } catch (e) { throw new Error("bad_json"); }
+function writeWebCache(j) {
+  if (!j || j.ok === false) return;
+  try {
+    const keep = {};
+    WEB_DATA_KEYS.forEach(k => { if (j[k] !== undefined) keep[k] = j[k]; });
+    localStorage.setItem(WEB_CACHE_KEY, JSON.stringify(keep));
+  } catch (e) { /* 저장 공간 부족 등은 무시 */ }
+}
+
+function showSyncError(msg) {
+  const b = document.getElementById("sync-banner");
+  if (!b) return;
+  b.innerHTML = `<span class="sync-banner-msg">${esc(msg)}</span><button type="button" class="sync-banner-btn" id="sync-banner-retry">다시 시도</button>`;
+  b.classList.add("on");
+  const r = document.getElementById("sync-banner-retry");
+  if (r) r.addEventListener("click", () => { doRefreshWeb(); });
+}
+function hideSyncError() {
+  const b = document.getElementById("sync-banner");
+  if (b) { b.classList.remove("on"); b.innerHTML = ""; }
+}
+function syncFailText() {
+  return DATA.refreshedAt ? `연결 오류 · 이전 값(${DATA.refreshedAt})` : "연결 오류";
+}
+
+/* 30초 안에 응답이 없으면 끊는다 — '동기화 중...'에서 영영 멈추지 않게 */
+async function apiGet(params, timeoutMs) {
+  const qs = new URLSearchParams(params).toString();
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), timeoutMs || 30000);
+  try {
+    const res = await fetch(API_BASE + "?" + qs, { method: "GET", cache: "no-store", signal: ctl.signal });
+    if (!res.ok) throw new Error("http_" + res.status);
+    const txt = await res.text();
+    try { return JSON.parse(txt); } catch (e) { throw new Error("bad_json"); }
+  } finally { clearTimeout(t); }
+}
+async function apiPost(body, timeoutMs) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), timeoutMs || 45000);
+  try {
+    const res = await fetch(API_BASE, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(body),
+      redirect: "follow",
+      signal: ctl.signal
+    });
+    if (!res.ok) throw new Error("http_" + res.status);
+    const txt = await res.text();
+    try { return JSON.parse(txt); } catch (e) { throw new Error("bad_json"); }
+  } finally { clearTimeout(t); }
 }
 
 function applyServerSettings(settings) {
@@ -4790,52 +4968,73 @@ async function submitLogin(ev) {
 
 async function bootLoad() {
   const st = document.getElementById("sync-status");
+  const my = ++reqSeq;
   if (st) st.textContent = "불러오는 중...";
   try {
-    const j = await apiGet({ action: "load", token: getToken() });
+    const j = await apiGet({ action: "load", token: getToken() }, 30000);
     if (j && j.ok === false && j.error === "unauthorized") {
       setToken("");
       showLogin("비밀번호가 바뀌었어요. 다시 입력해 주세요.");
-      return;
+      return false;
     }
     if (!j || j.ok === false) throw new Error((j && j.error) || "load_failed");
-    mergeData(j);
-    const hadServerSettings = applyServerSettings(j.settings);
     lastSyncAt = Date.now();
+    if (my >= appliedSeq) { appliedSeq = my; mergeData(j); writeWebCache(j); }
+    const hadServerSettings = applyServerSettings(j.settings);
     hideLogin();
+    hideSyncError();
     renderNav();
     renderView();
     if (st) st.textContent = `${DATA.refreshedAt || ""} 갱신`;
     const hasLocalSettings = Object.keys(MSG_KEYS).some(k => !!localStorage.getItem(MSG_KEYS[k]));
     if (!hadServerSettings && hasLocalSettings) pushSettingsToServer();
+    return true;
   } catch (e) {
-    if (st) st.textContent = "연결 오류";
-    showLogin("시트 데이터를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
+    if (st) st.textContent = syncFailText();
+    const hasData = Array.isArray(DATA.reservations) && DATA.reservations.length > 0;
+    if (hasData) {
+      /* 저장해 둔 이전 값이 있으면 그걸 그대로 보여 주고, 실패는 띠로 알린다 */
+      hideLogin();
+      renderNav();
+      renderView();
+      showSyncError("시트에 연결하지 못했어요. 이전에 받아 둔 값을 보여 주고 있어요.");
+    } else {
+      showLogin("시트 데이터를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
+    }
+    return false;
   }
 }
 
 async function doRefreshWeb() {
-  if (!getToken() || syncBusy) return;
+  if (!getToken()) return false;
+  if (syncBusy) { syncQueued = true; return false; }
   syncBusy = true;
   const st = document.getElementById("sync-status");
   if (st) st.textContent = "동기화 중...";
+  const my = ++reqSeq;
+  let ok = false;
   try {
-    const j = await apiGet({ action: "refresh", token: getToken(), _: String(Date.now()) });
+    const j = await apiGet({ action: "refresh", token: getToken(), _: String(Date.now()) }, 30000);
     if (j && j.ok === false && j.error === "unauthorized") {
       setToken("");
       showLogin("비밀번호가 바뀌었어요. 다시 입력해 주세요.");
-      return;
+      return false;
     }
     if (!j || j.ok === false) throw new Error((j && j.error) || "refresh_failed");
-    mergeData(j);
     lastSyncAt = Date.now();
+    if (my >= appliedSeq) { appliedSeq = my; mergeData(j); writeWebCache(j); }
+    hideSyncError();
     if (st) st.textContent = `${DATA.refreshedAt || ""} 갱신`;
     renderView();
+    ok = true;
   } catch (e) {
-    if (st) st.textContent = "연결 오류";
+    if (st) st.textContent = syncFailText();
+    showSyncError("시트 동기화에 실패했어요. 이전 값을 보여 주고 있어요.");
   } finally {
     syncBusy = false;
+    if (syncQueued) { syncQueued = false; setTimeout(() => { doRefreshWeb(); }, 0); }
   }
+  return ok;
 }
 
 /* prompt: 링크(피클 전용 요청)는 웹에서 '요청 문구 복사'로 바꾼다. */
@@ -4894,6 +5093,7 @@ async function submitAddReservation(btn) {
       const placeLabel = (st.place === "동묘" || st.place === "야탑") ? (st.place + " 단기임대") : (st.place + "호");
       showToast(`${placeLabel} 예약을 ${res.sheet} ${res.row}행에 추가했어요`);
       closeModal();
+      /* 동기화가 이미 돌고 있었으면 끝난 뒤 한 번 더 돌아 새 예약이 꼭 목록에 들어오게 한다 */
       await doRefreshWeb();
     } else {
       showToast("추가하지 못했어요: " + ((res && (res.error || res.message)) || "오류"));
@@ -4950,7 +5150,18 @@ if ("serviceWorker" in navigator) {
     const form = document.getElementById("login-form");
     if (form) form.classList.add("hidden");
     const sub = document.getElementById("login-sub");
-    if (sub) sub.textContent = "운영보드를 불러오는 중...";
+    /* 기기에 저장해 둔 마지막 시트 값이 있으면 먼저 바로 보여 준다(빈 0건 화면 방지) */
+    const cached = readWebCache();
+    if (cached && Array.isArray(cached.reservations) && cached.reservations.length) {
+      DATA = Object.assign({}, FALLBACK, cached);
+      hideLogin();
+      renderNav();
+      renderView();
+      const st0 = document.getElementById("sync-status");
+      if (st0) st0.textContent = `${DATA.refreshedAt || ""} 갱신`;
+    } else if (sub) {
+      sub.textContent = "운영보드를 불러오는 중...";
+    }
     await bootLoad();
   } else {
     showLogin("");
