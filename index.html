@@ -307,6 +307,14 @@
   .m-actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .m-actions .btn-link { flex: 1 1 130px; }
   .m-foot { margin-top: 10px; }
+  /* ── 예약 상세 「연장 · 금액 수정」 ── */
+  .bm-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .bm-chips .chip, .bm-paid-row .chip { min-height: 44px; padding: 0 14px; font-size: 13px; }
+  .bm-paid-row { display: flex; gap: 6px; align-items: center; min-width: 0; }
+  .bm-paid-row .ar-inp { flex: 1 1 auto; min-width: 0; }
+  .bm-paid-row .chip { flex: 0 0 auto; }
+  .bm-memo { font-size: 13px; font-weight: 500; line-height: 1.45; }
+  .bm-save { flex: 1 1 100%; }
 
   /* ── 올인원 업그레이드: 세그먼트 탭 · KPI 3열 · 달력 확대/축소 · 호실 · 보증금 · 지출 · 안내문자 ── */
   .seg { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); margin: 0 0 10px; max-width: 100%; }
@@ -2688,6 +2696,8 @@ const SHEET_ERR_MSG = {
   amount_required: "금액을 입력해 주세요.",
   no_empty_row: "「어반 실제 입금」의 빈 행(2~99행)이 없어요.",
   bad_month: "납부 대상월을 읽지 못했어요.",
+  bad_co: "퇴실일을 입력해 주세요.",
+  bad_paid_date: "입금일을 확인해 주세요.",
   bad_date: "지출일을 확인해 주세요.",
   bad_category: "항목을 목록에서 골라 주세요.",
   bad_amount: "금액을 0보다 크게 입력해 주세요.",
@@ -3760,6 +3770,92 @@ function updateMoveLink() {
   }
 }
 
+/* ── 예약 상세 「연장 · 금액 수정」: 퇴실일(D) · 금액(H) · 입금일(J) · 메모(K)를 예약원장 그 행에 바로 저장 ── */
+function bookingTodayIso() {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(DATA.today || "")) ? DATA.today : new Date().toISOString().slice(0, 10);
+}
+function bookingAmountDigits(v) {
+  return String(v || "").replace(/[^\d]/g, "").slice(0, 9);
+}
+function bookingAmountValue() {
+  const el = document.getElementById("bm-amount");
+  return Number(bookingAmountDigits(el ? el.value : "")) || 0;
+}
+/* 입력 중에도 천단위 콤마와 '1,050,000원' 미리보기를 맞춘다 */
+function paintBookingAmount() {
+  const el = document.getElementById("bm-amount");
+  if (!el) return 0;
+  const digits = bookingAmountDigits(el.value);
+  const n = digits ? Number(digits) : 0;
+  el.value = n ? n.toLocaleString("ko-KR") : "";
+  const pv = document.getElementById("bm-amount-prev");
+  if (pv) pv.textContent = n ? wonW(n) : "";
+  return n;
+}
+function setBookingAmount(n) {
+  const el = document.getElementById("bm-amount");
+  if (!el) return;
+  el.value = String(Math.max(0, Math.min(999999999, Math.round(Number(n) || 0))));
+  paintBookingAmount();
+}
+function bindBookingEdit(r) {
+  const amt = document.getElementById("bm-amount");
+  if (amt) amt.addEventListener("input", paintBookingAmount);
+  document.querySelectorAll("#bm-chips .chip").forEach(b => b.addEventListener("click", () => {
+    setBookingAmount(bookingAmountValue() + Number(b.dataset.add || 0));
+  }));
+  const todayBtn = document.getElementById("bm-today");
+  if (todayBtn) todayBtn.addEventListener("click", () => { const el = document.getElementById("bm-paid"); if (el) el.value = bookingTodayIso(); });
+  const clearBtn = document.getElementById("bm-paid-clear");
+  if (clearBtn) clearBtn.addEventListener("click", () => { const el = document.getElementById("bm-paid"); if (el) el.value = ""; });
+  const saveBtn = document.getElementById("bm-save");
+  if (saveBtn) saveBtn.addEventListener("click", () => submitBookingSave(saveBtn, r));
+}
+function readBookingForm() {
+  const g = id => { const el = document.getElementById(id); return el ? String(el.value || "").trim() : ""; };
+  return {
+    co: g("bm-co"), amountRaw: g("bm-amount"), amount: Number(bookingAmountDigits(g("bm-amount"))) || 0,
+    paidDate: g("bm-paid"), memo: g("bm-memo")
+  };
+}
+async function submitBookingSave(btn, r) {
+  if (!r || btn.dataset.busy === "1") return;
+  const st = readBookingForm();
+  if (st.co && !/^\d{4}-\d{2}-\d{2}$/.test(st.co)) { showToast("퇴실일을 확인해 주세요."); return; }
+  if (!st.co && r.co) { showToast("퇴실일을 입력해 주세요."); return; }
+  if (!st.amountRaw) { showToast("금액을 입력해 주세요."); return; }
+  if (!(st.amount > 0)) { showToast("금액을 0보다 크게 입력해 주세요."); return; }
+  if (st.paidDate && !/^\d{4}-\d{2}-\d{2}$/.test(st.paidDate)) { showToast("입금일을 확인해 주세요."); return; }
+  if (st.memo.length > 2000) { showToast("메모는 2,000자까지 넣을 수 있어요."); return; }
+  btn.dataset.busy = "1";
+  const label = btn.textContent;
+  btn.textContent = "저장하는 중...";
+  btn.classList.add("is-off");
+  const payload = {
+    room: r.room || "", guest: r.guest || "", ci: r.ci || "",
+    co: st.co, amount: st.amount, paidDate: st.paidDate, memo: st.memo,
+    prevCo: r.co || "", prevAmount: Number(r.amount) || 0
+  };
+  if (r.row != null && r.row !== "") payload.row = Number(r.row);
+  if ("paidDate" in r) payload.prevPaidDate = r.paidDate || "";
+  try {
+    const res = await sheetWrite("updateBooking", payload);
+    if (res && res.ok) {
+      showToast("저장됐어요!");
+      closeModal();
+      await refreshAfterWrite();
+      return;
+    }
+    if (res && res.error === "unauthorized" && typeof showLogin === "function") { showLogin("비밀번호가 바뀌었어요. 다시 입력해 주세요."); return; }
+    showToast(sheetErrText(res));
+  } catch (e) {
+    showToast("저장하지 못했어요. 연결을 확인해 주세요.");
+  }
+  btn.dataset.busy = "";
+  btn.textContent = label;
+  btn.classList.remove("is-off");
+}
+
 function openResModal(idx) {
   const r = DATA.reservations[idx];
   if (!r) return;
@@ -3796,6 +3892,34 @@ function openResModal(idx) {
         <div class="m-k">메모</div><div class="m-memo">${esc(r.memo || "-")}</div>
       </div>
       <div class="m-sec">
+        <div class="m-sec-t">연장 · 금액 수정</div>
+        <div class="ar-grid">
+          <label class="ar-lb" for="bm-co">퇴실일</label>
+          <input class="ar-inp" id="bm-co" type="date" value="${esc(r.co || "")}" />
+          <label class="ar-lb" for="bm-amount">총 금액(원)</label>
+          <div>
+            <input class="ar-inp mono" id="bm-amount" type="text" inputmode="numeric" autocomplete="off" placeholder="예: 1,050,000" value="${r.amount ? esc(won(r.amount)) : ""}" aria-describedby="bm-amount-prev" />
+            <div class="bm-chips" id="bm-chips" role="group" aria-label="금액 빠른 더하기">
+              <button type="button" class="chip" data-add="350000">+35만</button>
+              <button type="button" class="chip" data-add="700000">+70만</button>
+            </div>
+            <div class="exp-amt-prev mono" id="bm-amount-prev">${r.amount ? esc(wonW(r.amount)) : ""}</div>
+          </div>
+          <label class="ar-lb" for="bm-paid">입금일</label>
+          <div class="bm-paid-row">
+            <input class="ar-inp" id="bm-paid" type="date" value="${esc(r.paidDate || "")}" />
+            <button type="button" class="chip" id="bm-today">오늘</button>
+            <button type="button" class="chip" id="bm-paid-clear">비우기</button>
+          </div>
+          <label class="ar-lb" for="bm-memo">메모</label>
+          <textarea class="ar-inp bm-memo" id="bm-memo" rows="4" maxlength="2000" placeholder="예: 12/28 2주 연장 / 입실료 350,000 입금">${esc(r.memo || "")}</textarea>
+        </div>
+        <div class="m-actions" style="margin-top:10px">
+          <button type="button" class="btn-link primary bm-save" id="bm-save">저장(시트에 바로 반영)</button>
+        </div>
+        <div class="sec-note" style="margin-top:6px">이 예약원장 행의 <b>퇴실일 · 금액 · 입금일 · 메모</b>만 바로 고쳐요.</div>
+      </div>
+      <div class="m-sec">
         <div class="m-sec-t">호실 변경 · 에어비앤비 방 이동</div>
         <div class="m-move">
           <select id="m-room" class="sel" aria-label="변경할 호실">
@@ -3828,6 +3952,7 @@ function openResModal(idx) {
   document.getElementById("m-cancel").setAttribute("href", `prompt:어반스테이 시트에서 ${r.guest}님(${r.room}호, ${r.ci}~${r.co || "계속"}) 예약 취소해주세요.`);
   document.getElementById("m-msg").addEventListener("click", () => openMsgModal(ctxFromRes(r), defaultTplForRes(r)));
 
+  bindBookingEdit(r);
   updateMoveLink();
 }
 
