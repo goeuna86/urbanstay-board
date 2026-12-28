@@ -2706,7 +2706,8 @@ const SHEET_ERR_MSG = {
   bad_method: "결제수단을 목록에서 골라 주세요.",
   row_mismatch: "시트 내용이 바뀌어 처리하지 않았어요. 새로고침 후 다시 시도해 주세요.",
   sheet_not_found: "시트에서 「지출」 탭을 찾지 못했어요.",
-  unauthorized: "비밀번호가 바뀌었어요. 다시 로그인해 주세요."
+  unauthorized: "비밀번호가 바뀌었어요. 다시 로그인해 주세요.",
+  server_error: "시트 서버 응답이 늦어졌어요. 잠시 후 새로고침해서 반영됐는지 확인해 주세요."
 };
 function sheetErrText(res) {
   const code = (res && (res.error || res.message)) || "오류";
