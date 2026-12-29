@@ -1627,7 +1627,13 @@ function cleanBadgeHtml(part) {
   const k = CLEAN_KIND[part];
   return `<span class="cbadge ${k ? "cb-" + k : "cb-other"}">${esc(part)}</span>`;
 }
-/* 호실 칸 옆 기준 방 금액: 운영 대시보드 '정가'(원) = 객실 설정 '정가(만원)' × 10000 → API roomStatus.price */
+/* 호실 칸 옆 기준 방 금액: 피클 시트 '달력'!B4:B23 정가(만원, 합 1,650만) — 달력에 보이는 방 정가표.
+   API roomStatus.price(운영 대시보드 정가 ← 객실 설정, 합 1,480만)은 값이 달라 달력 표시에는 아래 표를 먼저 쓴다.
+   표에 없는 호실만 API roomStatus.price 로 대체한다. */
+const CAL_ROOM_PRICE_MAN = {
+  "201": 100, "202": 80, "203": 80, "204": 80, "205": 80, "206": 80, "207": 100, "208": 70, "209": 70, "210": 90,
+  "301": 100, "302": 80, "303": 80, "304": 80, "305": 80, "306": 80, "307": 90, "308": 70, "309": 70, "310": 90
+};
 let roomPriceCacheKey = null, roomPriceCacheMap = {};
 function roomPriceMap() {
   const rs = DATA.roomStatus || [];
@@ -1635,6 +1641,7 @@ function roomPriceMap() {
   if (key !== roomPriceCacheKey) {
     const m = {};
     rs.forEach(r => { const p = Number(r && r.price) || 0; if (r && r.room && p > 0) m[String(r.room)] = p; });
+    Object.keys(CAL_ROOM_PRICE_MAN).forEach(k => { m[k] = CAL_ROOM_PRICE_MAN[k] * 10000; });
     roomPriceCacheKey = key; roomPriceCacheMap = m;
   }
   return roomPriceCacheMap;
