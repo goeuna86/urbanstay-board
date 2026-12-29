@@ -156,6 +156,10 @@
     background: var(--surface); font-weight: 700; text-align: center; border-right: 1.5px solid var(--line);
   }
   .cal-tbl thead th:first-child { background: var(--surface-2); z-index: 5; }
+  /* 호실 칸: 호수 옆에 기준 방 금액(정가)을 작은 회색 글씨로 — 호실 열 폭은 --cal-rw 가 정한다 */
+  .cal-tbl td.room { padding: 0 1px; white-space: nowrap; }
+  .cal-tbl td.room .rn { font-size: var(--cal-rf, 11.5px); font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
+  .cal-tbl td.room .rp { margin-left: 1.5px; font-size: var(--cal-pf, 8px); font-weight: 600; line-height: 1; color: var(--muted); letter-spacing: -0.03em; }
   .cal-tbl td.cal-stay { background: var(--cal-stay); color: #111; }
   .cal-tbl td.cal-stay-airbnb { background: var(--cal-stay-airbnb); color: #1B0F04; }
   .cal-tbl td.cal-done { background: var(--cal-done); color: #111; }
@@ -1623,13 +1627,41 @@ function cleanBadgeHtml(part) {
   const k = CLEAN_KIND[part];
   return `<span class="cbadge ${k ? "cb-" + k : "cb-other"}">${esc(part)}</span>`;
 }
+/* 호실 칸 옆 기준 방 금액: 운영 대시보드 '정가'(원) = 객실 설정 '정가(만원)' × 10000 → API roomStatus.price */
+let roomPriceCacheKey = null, roomPriceCacheMap = {};
+function roomPriceMap() {
+  const rs = DATA.roomStatus || [];
+  const key = rs.map(r => (r && r.room) + ":" + (r && r.price)).join("|");
+  if (key !== roomPriceCacheKey) {
+    const m = {};
+    rs.forEach(r => { const p = Number(r && r.price) || 0; if (r && r.room && p > 0) m[String(r.room)] = p; });
+    roomPriceCacheKey = key; roomPriceCacheMap = m;
+  }
+  return roomPriceCacheMap;
+}
+/* 700000 → '70만', 655000 → '65.5만', 만원 단위가 아니면 원 그대로 */
+function roomPriceShort(p) {
+  const n = Number(p) || 0;
+  if (n <= 0) return "";
+  if (n % 10000 === 0) return (n / 10000) + "만";
+  if (n % 1000 === 0) return (n / 10000).toFixed(1).replace(/\.0$/, "") + "만";
+  return won(n);
+}
+function roomColHtml(rm, pmap) {
+  const map = pmap || roomPriceMap();
+  const pt = roomPriceShort(map[String(rm)]);
+  const tip = pt ? `${rm}호 · 기준 방 금액 ${pt}` : `${rm}호`;
+  return `<td class="room" title="${esc(tip)}"><span class="rn">${esc(rm)}</span>${pt ? `<span class="rp">${esc(pt)}</span>` : ""}</td>`;
+}
 function calMetrics(zoom) {
   const z = (zoom == null ? calZoom : zoom) / 100;
   return {
     h: Math.max(20, Math.round(34 * z)),
     hh: Math.max(18, Math.round(28 * z)),
     w: Math.max(36, Math.round(68 * z)),
-    rw: Math.max(28, Math.round(46 * z)),
+    rw: Math.max(38, Math.round(46 * z) + 4),
+    rf: Math.max(9, Math.round(11.5 * z * 10) / 10),
+    pf: Math.max(7, Math.round(8 * z * 10) / 10),
     f: Math.max(8, Math.round(11.5 * z * 10) / 10),
     hf: Math.max(8, Math.round(10.5 * z * 10) / 10),
     bf: Math.max(7, Math.round(10 * z * 10) / 10)
@@ -1637,7 +1669,7 @@ function calMetrics(zoom) {
 }
 function calVars(zoom) {
   const m = calMetrics(zoom);
-  return `--cal-h:${m.h}px;--cal-hh:${m.hh}px;--cal-w:${m.w}px;--cal-rw:${m.rw}px;--cal-f:${m.f}px;--cal-hf:${m.hf}px;--cal-bf:${m.bf}px;`;
+  return `--cal-h:${m.h}px;--cal-hh:${m.hh}px;--cal-w:${m.w}px;--cal-rw:${m.rw}px;--cal-rf:${m.rf}px;--cal-pf:${m.pf}px;--cal-f:${m.f}px;--cal-hf:${m.hf}px;--cal-bf:${m.bf}px;`;
 }
 function calWindow(useClean) {
   const C = DATA.calendar || { dates: [] };
@@ -1763,7 +1795,7 @@ function renderResCalendar() {
       const title = label ? ` title="${esc(label)}${isLongStayRes(res) ? " · " + esc(res.ci) + " ~ " + esc(res.co || "계속") : ""}${air ? " · 에어비앤비" : ""} (${esc(rm)}호 ${esc(d)})"` : "";
       return `<td class="${cls.join(" ")}"${attrs}${title}>${label ? `<span class="cal-lbl">${esc(label)}</span>` : ""}</td>`;
     }).join("");
-    return `<tr><td class="room">${esc(rm)}</td>${cells}</tr>`;
+    return `<tr>${roomColHtml(rm)}${cells}</tr>`;
   }).join("");
 
   return `
@@ -1773,7 +1805,7 @@ function renderResCalendar() {
       <span class="lg"><i class="sw sw-airbnb"></i>에어비앤비</span>
       <span class="lg"><i class="sw sw-done"></i>정산완료</span>
       <span class="lg lg-paid"><i class="sw sw-paid"></i>첫 시작일·납부 예정일</span>
-      <span class="sec-note">· 오늘 칸은 파란 테두리</span>
+      <span class="sec-note">· 오늘 칸은 파란 테두리 · 호수 옆 금액 = 방 정가</span>
     </div>
     <div class="cal-wrap ${calFit ? "cal-fit" : ""}" style="${calVars()}">
       <table class="cal-tbl"><thead><tr>${header}</tr></thead><tbody>${rows}</tbody></table>
@@ -1805,7 +1837,7 @@ function renderCleanCalendar() {
       const title = `${rm}호 ${d} · ${val || "표시 없음"}`;
       return `<td class="${cls.join(" ")}" data-cl-room="${esc(rm)}" data-cl-date="${esc(d)}" data-cl-val="${esc(val)}" title="${esc(title)}">${badges}</td>`;
     }).join("");
-    return `<tr><td class="room">${esc(rm)}</td>${cells}</tr>`;
+    return `<tr>${roomColHtml(rm)}${cells}</tr>`;
   }).join("");
 
   return `
@@ -1816,7 +1848,7 @@ function renderCleanCalendar() {
       <span class="lg"><i class="csw cb-cleandone"></i>청완=완료</span>
       <span class="lg"><i class="csw cb-in"></i>입실=입실예정</span>
       <span class="lg"><i class="csw cb-indone"></i>입완=체크인완료</span>
-      <span class="sec-note">· 오늘 칸은 파란 테두리</span>
+      <span class="sec-note">· 오늘 칸은 파란 테두리 · 호수 옆 금액 = 방 정가</span>
     </div>
     <div class="cal-wrap ${calFit ? "cal-fit" : ""}" style="${calVars()}">
       <table class="cal-tbl clean-tbl"><thead><tr>${header}</tr></thead><tbody>${rows}</tbody></table>
@@ -3652,7 +3684,7 @@ function renderCleanTabCalendar() {
       const title = `${rm}호 ${d} · ${val || "표시 없음"}`;
       return `<td class="${cls.join(" ")}" data-cl-room="${esc(rm)}" data-cl-date="${esc(d)}" data-cl-val="${esc(val)}" title="${esc(title)}">${badges}</td>`;
     }).join("");
-    return `<tr><td class="room">${esc(rm)}</td>${cells}</tr>`;
+    return `<tr>${roomColHtml(rm)}${cells}</tr>`;
   }).join("");
   const shortRows = SHORT_BRANCHES.map(br => {
     const map = shortCleanMap(br, dates);
