@@ -2746,7 +2746,10 @@ const SHEET_ERR_MSG = {
   row_mismatch: "시트 내용이 바뀌어 처리하지 않았어요. 새로고침 후 다시 시도해 주세요.",
   sheet_not_found: "시트에서 「지출」 탭을 찾지 못했어요.",
   unauthorized: "비밀번호가 바뀌었어요. 다시 로그인해 주세요.",
-  server_error: "시트 서버 응답이 늦어졌어요. 잠시 후 새로고침해서 반영됐는지 확인해 주세요."
+  server_error: "시트 서버 응답이 늦어졌어요. 잠시 후 새로고침해서 반영됐는지 확인해 주세요.",
+  bad_room: "옮길 호실을 확인해 주세요.",
+  same_room: "지금 있는 호실이에요. 다른 호실을 골라 주세요.",
+  room_conflict: "옮길 호실에 겹치는 예약이 있어요. 겹침을 확인한 뒤 다시 시도해 주세요."
 };
 function sheetErrText(res) {
   const code = (res && (res.error || res.message)) || "오류";
@@ -3790,6 +3793,27 @@ function renderChecks() {
 }
 
 /* ── 예약 상세/컨트롤 모달 ── */
+/* 호실 이동: 「이 방으로 이동」을 누르면 예약원장 A열(방)과 달력 라벨 수식을 시트에 바로 저장한다(moveBooking).
+   원장 W열(중복 예약 경고)과 같은 규칙으로 새 호실의 겹치는 투숙·정산완료 예약을 먼저 찾아 보여 주고,
+   겹침이 있으면 한 번 더 누르게 한다. */
+function moveDayNum(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ""));
+  return m ? Math.round(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86400000) : NaN;
+}
+function moveRoomConflicts(r, to) {
+  const myStart = moveDayNum(r.ci);
+  if (!isFinite(myStart)) return [];
+  const myEnd = r.co ? moveDayNum(r.co) + (r.channel === "월세이체" ? 1 : 0) : Infinity;
+  return (DATA.reservations || []).filter(x => {
+    if (!x || x.row === r.row) return false;
+    if (String(x.room) !== String(to)) return false;
+    if (x.status !== "투숙" && x.status !== "정산완료") return false;
+    const oStart = moveDayNum(x.ci);
+    if (!isFinite(oStart)) return false;
+    const oEnd = x.co ? moveDayNum(x.co) + (x.channel === "월세이체" ? 1 : 0) : Infinity;
+    return oStart < myEnd && oEnd > myStart;
+  });
+}
 function updateMoveLink() {
   const sel = document.getElementById("m-room");
   const a = document.getElementById("m-move");
@@ -3797,17 +3821,77 @@ function updateMoveLink() {
   if (!modalRes || !sel || !a) return;
   const r = modalRes.r;
   const to = sel.value;
-  if (to === r.room) {
-    a.removeAttribute("href");
+  a.dataset.armed = "";
+  a.textContent = "이 방으로 이동";
+  if (!to || to === r.room) {
     a.classList.add("is-off");
     a.setAttribute("aria-disabled", "true");
-    if (note) note.textContent = `현재 ${r.room}호예요. 다른 호실을 고르면 이동 요청을 보낼 수 있어요.`;
-  } else {
-    a.setAttribute("href", `prompt:어반스테이 시트에서 ${r.guest}님(${r.room}호, ${r.ci}~${r.co || "계속"}) 예약을 ${to}호로 옮겨주세요.`);
-    a.classList.remove("is-off");
-    a.removeAttribute("aria-disabled");
-    if (note) note.innerHTML = `<b>${esc(r.room)}호 → ${esc(to)}호</b> 이동을 요청해요.`;
+    if (note) note.textContent = `현재 ${r.room}호예요. 다른 호실을 고르면 바로 옮길 수 있어요.`;
+    return;
   }
+  const conflicts = moveRoomConflicts(r, to);
+  a.classList.remove("is-off");
+  a.removeAttribute("aria-disabled");
+  if (!note) return;
+  const period = `${r.ci || "-"} ~ ${r.co || "계속"}`;
+  if (!conflicts.length) {
+    note.innerHTML = `<b>${esc(r.room)}호 → ${esc(to)}호</b> · ${esc(period)} · 누르면 시트에 바로 저장돼요.`;
+  } else {
+    const list = conflicts.map(x => `${esc(x.guest)} ${esc(x.ci || "-")}~${esc(x.co || "계속")}`).join(", ");
+    note.innerHTML = `<b style="color:var(--red)">⚠️ ${esc(to)}호에 겹치는 예약이 있어요:</b> ${list}<br/>한 번 더 누르면 겹침을 확인한 것으로 보고 그대로 옮겨요.`;
+  }
+}
+function bindMoveRoom(r) {
+  const sel = document.getElementById("m-room");
+  const btn = document.getElementById("m-move");
+  if (!sel || !btn) return;
+  sel.addEventListener("change", updateMoveLink);
+  btn.addEventListener("click", () => submitMoveRoom(btn, r));
+  updateMoveLink();
+}
+async function submitMoveRoom(btn, r) {
+  if (!r || btn.dataset.busy === "1") return;
+  const sel = document.getElementById("m-room");
+  const to = sel ? sel.value : "";
+  if (!to || to === r.room) return;
+  const conflicts = moveRoomConflicts(r, to);
+  if (conflicts.length && btn.dataset.armed !== "1") {
+    btn.dataset.armed = "1";
+    btn.textContent = "겹침 확인됨 · 그대로 이동";
+    showToast(`${to}호에 겹치는 예약이 있어요. 한 번 더 누르면 그대로 옮겨요.`);
+    return;
+  }
+  btn.dataset.busy = "1";
+  btn.textContent = "옮기는 중...";
+  btn.classList.add("is-off");
+  const payload = {
+    room: r.room || "", guest: r.guest || "", ci: r.ci || "", co: r.co || "",
+    newRoom: to, force: conflicts.length ? true : false
+  };
+  if (r.row != null && r.row !== "") payload.row = Number(r.row);
+  if (r.co) payload.prevCo = r.co;
+  payload.prevAmount = Number(r.amount) || 0;
+  if ("paidDate" in r) payload.prevPaidDate = r.paidDate || "";
+  try {
+    const res = await sheetWrite("moveBooking", payload);
+    if (res && res.ok) {
+      showToast(`${to}호로 옮겼어요!`);
+      closeModal();
+      await refreshAfterWrite();
+      return;
+    }
+    if (res && res.error === "unauthorized" && typeof showLogin === "function") { showLogin("비밀번호가 바뀌었어요. 다시 입력해 주세요."); return; }
+    if (res && res.error === "room_conflict" && res.conflicts && res.conflicts.length) {
+      const list = res.conflicts.map(x => `${x.guest} ${x.ci || "-"}~${x.co || "계속"}`).join(", ");
+      showToast(`${to}호에 겹치는 예약: ${list}`);
+    } else {
+      showToast(sheetErrText(res));
+    }
+  } catch (e) {
+    showToast("옮기지 못했어요. 연결을 확인해 주세요.");
+  }
+  btn.dataset.busy = "";
+  updateMoveLink();
 }
 
 /* ── 예약 상세 「연장 · 금액 수정」: 퇴실일(D) · 금액(H) · 입금일(J) · 메모(K)를 예약원장 그 행에 바로 저장 ── */
@@ -3965,7 +4049,7 @@ function openResModal(idx) {
           <select id="m-room" class="sel" aria-label="변경할 호실">
             ${rooms.map(x => `<option value="${esc(x)}" ${x === r.room ? "selected" : ""}>${esc(x)}호</option>`).join("")}
           </select>
-          <a class="btn-link primary m-move-btn is-off" id="m-move" aria-disabled="true">이 방으로 이동 요청</a>
+          <button type="button" class="btn-link primary m-move-btn is-off" id="m-move" aria-disabled="true">이 방으로 이동</button>
         </div>
         <div class="sec-note" id="m-move-note" style="margin-top:6px"></div>
       </div>
@@ -3984,16 +4068,13 @@ function openResModal(idx) {
 
   document.getElementById("m-close").addEventListener("click", closeModal);
   document.getElementById("m-bg").addEventListener("click", e => { if (e.target.id === "m-bg") closeModal(); });
-  const sel = document.getElementById("m-room");
-  sel.addEventListener("change", updateMoveLink);
-
   document.getElementById("m-settle").setAttribute("href", `prompt:어반스테이 시트에서 ${r.guest}님(${r.room}호, ${r.ci}~${r.co || "계속"}) 월세/정산 완료 처리해주세요.`);
   document.getElementById("m-clean").setAttribute("href", `prompt:어반스테이 시트에서 ${r.guest}님(${r.room}호${r.co ? ", " + r.co + " 퇴실" : ""}) 청소 완료 처리해주세요.`);
   document.getElementById("m-cancel").setAttribute("href", `prompt:어반스테이 시트에서 ${r.guest}님(${r.room}호, ${r.ci}~${r.co || "계속"}) 예약 취소해주세요.`);
   document.getElementById("m-msg").addEventListener("click", () => openMsgModal(ctxFromRes(r), defaultTplForRes(r)));
 
   bindBookingEdit(r);
-  updateMoveLink();
+  bindMoveRoom(r);
 }
 
 /* ── 호실 모달 (예약 컨트롤 + 안내 보내기) ── */
